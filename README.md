@@ -54,6 +54,7 @@ Global flags:
 --format, -f <fmt> read the input as this format instead of guessing
 --decimal <mark>   the decimal mark in a CSV's numbers: `--decimal ,` for 1,5
 --theme <name>     colours for this run; `dv themes` lists them
+--version          show the version and exit
 ```
 
 Global flags go before the input file: `dv --ascii expenses.csv bar category`.

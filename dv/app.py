@@ -103,6 +103,14 @@ def chart_width(width: int | None) -> int | None:
     return width if width is not None else _config.charts.width
 
 
+def _version(wanted: bool) -> None:
+    if wanted:
+        from importlib.metadata import version
+
+        typer.echo(f"dv {version('dv')}")      # plain, so a script can read it
+        raise typer.Exit()
+
+
 @app.callback(invoke_without_command=True)
 def main(
     ctx: typer.Context,
@@ -138,6 +146,10 @@ def main(
     json_: Annotated[bool, typer.Option(
         "--json",
         help="Emit the command's data as JSON instead of drawing it.",
+    )] = False,
+    version: Annotated[bool, typer.Option(
+        "--version", callback=_version, is_eager=True,
+        help="Show the version and exit.",
     )] = False,
 ):
     """dv <file> <command> [options]"""
