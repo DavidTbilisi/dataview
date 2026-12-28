@@ -16,6 +16,7 @@ dv = "dv.main:cli"
 [dependency-groups]
 dev = [
     "pytest>=9.0.3",
+    "pytest-xdist>=3.9.0",
     "ruff>=0.16.6",
 ]
 
@@ -28,6 +29,9 @@ packages = ["dv"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+# Most tests start a dv process, so the suite is many small waits: one worker
+# per core takes it from two minutes to half a minute. `-n 0` turns it off.
+addopts = "-n auto"
 
 [tool.ruff]
 line-length = 100
