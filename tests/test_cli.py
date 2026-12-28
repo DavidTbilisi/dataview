@@ -243,6 +243,12 @@ def test_grouped_numbers_with_a_decimal_point(tmp_path):
     assert _types(src, ".")["amount"] == "float"
 
 
+def test_version_is_the_one_in_pyproject():
+    import tomllib
+    declared = tomllib.loads(Path("pyproject.toml").read_text())["project"]["version"]
+    assert run(["--version"]).output == f"dv {declared}\n"
+
+
 def test_help_lists_every_command_under_a_heading():
     out = run(["--help"]).output
     assert out.index("Inspect and query") < out.index("Money analysis")
