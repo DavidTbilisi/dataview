@@ -212,7 +212,8 @@ dv examples/expenses.csv top category --by amount
 - `timeline` — compact ASCII event timeline
 - `gantt` — Gantt chart with status, progress, milestones
 - `tree` — hierarchical tree from a path column
-- `graph` — flowchart of nodes and links, from one row per link (`--node X` to focus)
+- `graph` — flowchart of nodes and links, from one row per link (`--node X` to focus,
+  `--3d` for a view you can turn with the arrow keys; add `--unicode` for finer lines)
 - `calendar` — monthly calendar heatmap
 
 ```bash
@@ -222,6 +223,7 @@ dv examples/expenses.csv spark amount --by date
 dv examples/tasks.csv gantt --start start --end end --label task --status status --progress progress
 dv examples/books.csv tree --path category/status/title
 dv examples/links.csv graph --from source --to target
+dv --unicode examples/links.csv graph --3d
 ```
 
 ### Time analysis

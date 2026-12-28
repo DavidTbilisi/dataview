@@ -193,6 +193,14 @@ dv --unicode examples/links.csv graph
 
 ![graph](screenshots/graph.svg)
 
+### graph --3d
+
+```bash
+dv --unicode examples/links.csv graph --3d
+```
+
+![graph --3d](screenshots/graph_3d.svg)
+
 ### calendar
 
 ```bash

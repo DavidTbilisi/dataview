@@ -212,7 +212,7 @@ def _tracks(layer: list[_Node]) -> dict[int, int] | None:
     return track
 
 
-def _label(name: str) -> str:
+def short_name(name: str) -> str:
     # shortcut: assumes one column per character, so wide scripts (CJK, emoji)
     # misalign; use rich.cells when a file needs it.
     name = " ".join(name.split())
@@ -236,7 +236,7 @@ def layout(order: list[str], links: list[tuple[str, str]], down: bool,
             n.lo = min(ports, default=int(n.at)) - int(n.at)
             n.hi = max(ports, default=int(n.at)) - int(n.at)
             if down:
-                width = len(_label(n.name)) + 2
+                width = len(short_name(n.name)) + 2
                 n.lo = min(n.lo - 1, -(width // 2))
                 n.hi = max(n.hi + 1, width + n.lo - 1)
     _place(layers, gap=3 if down else 2)
@@ -258,7 +258,7 @@ def layout(order: list[str], links: list[tuple[str, str]], down: bool,
     step = 1 if down else 2
     start = 0
     for i, layer in enumerate(layers):
-        size = 1 if down else max((len(_label(n.name)) + 2 for n in layer if n.name), default=1)
+        size = 1 if down else max((len(short_name(n.name)) + 2 for n in layer if n.name), default=1)
         track = tracks[i] if i < len(tracks) else {}
         count = max(track.values(), default=-1) + 1
         end = start + size + (1 + step * count if count else step) + (0 if down else 1)
@@ -266,7 +266,7 @@ def layout(order: list[str], links: list[tuple[str, str]], down: bool,
             at = int(n.at)
             edge = start
             if n.name is not None:
-                text, style = _label(n.name), "bold yellow" if n.name == focus else "bold cyan"
+                text, style = short_name(n.name), "bold yellow" if n.name == focus else "bold cyan"
                 if down:
                     width = n.hi - n.lo + 1
                     for k, ch in enumerate(f"[{text.center(width - 2)}]"):
@@ -341,7 +341,8 @@ def _print_list(order: list[str], links: list[tuple[str, str]]) -> None:
     console.print()
 
 
-def render_graph(graph: Graph, title: str) -> None:
+def emit_graph(graph: Graph) -> bool:
+    """Handle the cases with nothing to draw: --json, and a file with no links."""
     if json_mode():
         ins, outs = Counter(b for _, b, _ in graph.links), Counter(a for a, _, _ in graph.links)
         emit("graph", {
@@ -350,11 +351,29 @@ def render_graph(graph: Graph, title: str) -> None:
             "total_nodes": graph.total_nodes,
             "total_links": graph.total_links,
         })
-        return
+        return True
     if not graph.links:
         console.print("[dim]No links[/dim]")
-        return
+        return True
+    return False
 
+
+def graph_summary(graph: Graph) -> None:
+    degree = Counter(n for a, b, _ in graph.links for n in (a, b))
+    kv_pairs([
+        ("nodes", f"{len(graph.nodes):,} of {graph.total_nodes:,}"),
+        ("links", f"{len(graph.links):,} of {graph.total_links:,}"),
+        ("most connected", escape(", ".join(f"{n} ({k})" for n, k in degree.most_common(3)))),
+    ])
+    if graph.focus is None and len(graph.nodes) < graph.total_nodes:
+        console.print("\n  [dim]Showing the most connected nodes; "
+                      "raise --limit, or focus with --node.[/dim]")
+    console.print()
+
+
+def render_graph(graph: Graph, title: str) -> None:
+    if emit_graph(graph):
+        return
     section(escape(title))
     links = [(a, b) for a, b, _ in graph.links]
     _, loops, order = _break_loops(graph.nodes, links)
@@ -375,13 +394,4 @@ def render_graph(graph: Graph, title: str) -> None:
     if loops:
         subsection("loops back")
         _print_list(order, loops)
-    degree = Counter(n for link in links for n in link)
-    kv_pairs([
-        ("nodes", f"{len(graph.nodes):,} of {graph.total_nodes:,}"),
-        ("links", f"{len(links):,} of {graph.total_links:,}"),
-        ("most connected", escape(", ".join(f"{n} ({k})" for n, k in degree.most_common(3)))),
-    ])
-    if graph.focus is None and len(graph.nodes) < graph.total_nodes:
-        console.print("\n  [dim]Showing the most connected nodes; "
-                      "raise --limit, or focus with --node.[/dim]")
-    console.print()
+    graph_summary(graph)

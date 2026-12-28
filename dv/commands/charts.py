@@ -28,6 +28,7 @@ from dv.render.calendar import render_calendar
 from dv.render.charts import render_bar, render_composition, render_scatter, render_sparkline
 from dv.render.gantt import render_gantt
 from dv.render.graph import render_graph
+from dv.render.graph3d import render_graph3d
 from dv.render.heatmap import render_heatmap
 from dv.render.histogram import render_histogram
 from dv.render.table import render_table
@@ -278,12 +279,15 @@ def graph(
     node: str | None = typer.Option(None, "--node", help="Show only what surrounds this node"),
     depth: int = typer.Option(1, "--depth", help="How many links away from --node to go"),
     limit: int | None = typer.Option(None, "--limit", "-l", help="Most nodes to draw"),
+    three_d: bool = typer.Option(False, "--3d", help="Turn the graph in 3D (q quits)"),
 ):
     """Draw links between nodes as a flowchart, from one row per link."""
     ds = _ds()
     source, target = require_columns(ds, source, target)
-    render_graph(load_graph(ds, source, target, limit_or_default(limit, 30), node, depth),
-                 title=f"{source} {charset().arrow} {target}")
+    limit = limit_or_default(limit, 80 if three_d else 30)
+    render = render_graph3d if three_d else render_graph
+    render(load_graph(ds, source, target, limit, node, depth),
+           title=f"{source} {charset().arrow} {target}")
 
 
 @app.command()
