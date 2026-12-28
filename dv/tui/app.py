@@ -13,14 +13,14 @@ import duckdb
 from rich.cells import cell_len, set_cell_size
 from typer.main import get_command
 
-from dv.app import app
+from dv.app import app, config
 from dv.core.datasource import DataSource
 from dv.core.errors import DvError
 from dv.core.query import run_query
 from dv.core.schema import ColumnInfo, get_schema
 from dv.core.sql import ident, lit
 from dv.render import theme
-from dv.render.colour import RGB, THEMES, hue, mix, on, style
+from dv.render.colour import RGB, hue, mix, on, style
 from dv.render.screen import Event, Screen, events
 from dv.render.theme import charset, console, err_console
 
@@ -385,10 +385,12 @@ class Tui:
     def wear(self, name: str) -> None:
         """Switch theme here and for later runs."""
         command = self.group.commands["themes"]
-        with console.capture():
+        with console.capture(), err_console.capture():
             command.invoke(command.make_context("themes", [name]))
         self.outputs.clear()            # drawn in the colours before
-        self.message = f"Theme: {theme.THEME}", False
+        kept = config().theme
+        self.message = (f"Theme: {theme.THEME}"
+                        + (f" (next time {config().path} picks {kept})" if kept else ""), False)
 
     def explore(self, argv: list[str]) -> None:
         """The 3D view takes the whole screen and gives it back."""
@@ -748,8 +750,9 @@ class Tui:
             if self.filter:
                 self.refilter("")
         elif key == "t":
-            names = list(THEMES)
-            self.wear(names[(names.index(theme.THEME) + 1) % len(names)])
+            names = [*theme.available()]
+            now = names.index(theme.THEME) if theme.THEME in names else -1
+            self.wear(names[(now + 1) % len(names)])
         elif key == "r":
             at = self.row
             self.refilter(self.filter)

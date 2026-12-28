@@ -5,14 +5,13 @@ from typing import Annotated
 import typer
 from rich.text import Text
 
-from dv.app import app
+from dv.app import app, config
 from dv.core.config import save_theme
-from dv.core.errors import DvError
 from dv.render import theme
-from dv.render.colour import THEMES, gradient, style
+from dv.render.colour import gradient, style
 from dv.render.common import section
 from dv.render.json_out import emit
-from dv.render.theme import charset, console, rich_colour
+from dv.render.theme import charset, console, rich_colour, warn
 
 
 @app.command()
@@ -21,17 +20,19 @@ def themes(
 ):
     """List the colour themes, or switch to one: dv themes neon."""
     if name is not None:
-        name = name.lower()
-        if name not in THEMES:
-            raise DvError(f"No theme called {name!r}", hint=f"Themes: {', '.join(THEMES)}")
-        save_theme(name)
         theme.set_theme(name)
-    emit("themes", [{"name": n, "current": n == theme.THEME} for n in THEMES])
+        save_theme(theme.THEME)
+        if config().theme:
+            warn(f"{config().path} sets theme: {config().theme}, which is used here instead")
+    looks = theme.available()
+    wide = max(map(len, looks)) + 2
+    emit("themes", [{"name": n, "current": n == theme.THEME} for n in looks])
 
     section("Themes")
-    for n, look in THEMES.items():
+    for n, look in looks.items():
         here = n == theme.THEME
-        line = Text(f"  {charset().dot if here else ' '} {n:<8}", style="bold cyan" if here else "")
+        line = Text(f"  {charset().dot if here else ' '} {n:<{wide}}",
+                    style="bold cyan" if here else "")
         if rich_colour():       # each on its own background, as it will look
             line.append("  ", style(back=look.night))
             for colour in look.series:

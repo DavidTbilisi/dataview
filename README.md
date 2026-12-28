@@ -44,6 +44,7 @@ Global flags:
 --where, -w <sql>  filter the rows every command sees
 --table <name>     pick a table inside a multi-table SQLite/DuckDB file
 --format, -f <fmt> read the input as this format instead of guessing
+--theme <name>     colours for this run; `dv themes` lists them
 ```
 
 Global flags go before the input file: `dv --ascii expenses.csv bar category`.
@@ -421,9 +422,31 @@ dv themes           # list them, with a sample of each
 dv themes neon      # use this one from now on
 ```
 
-There are four, all for dark terminals: `amber` (the default), `neon`, `green`
-and `blue`. In the tui, `t` steps through them. The choice is kept in
-`~/.config/dv/theme`; delete that file to go back to the default.
+`amber` (the default), `neon`, `green` and `blue` are for dark terminals, `light`
+for ones with a light background. In the tui, `t` steps through them. HTML
+reports use the theme too, except when printed.
+
+The first of these that is set decides:
+
+1. `dv --theme neon <file> <command>`, for one run
+2. `theme: neon` in `.dv.yml`, for one project
+3. the one picked with `dv themes`, kept in `~/.config/dv/theme`
+
+Your own go in `~/.config/dv/themes.yml`. Name a base and only what differs from
+it, with the quotes, as YAML reads a bare `#` as a comment:
+
+```yaml
+ocean:
+  base: blue
+  paper: "#d8f0ff"                  # text
+  line: "#1c7c9c"                   # frames and rules
+  named: {cyan: "#40e0d0"}          # titles and what is selected
+  series: ["#40e0d0", "#ff8c69", "#ffe08a", "#7aa2ff"]     # one per group
+```
+
+The other settings are `night` (background), `lit` (its alternate rows), `ink`
+(text on fills), `glow`, `grey`, `bar`, `found`, `sky`, `heat` and `cool`; `named`
+also takes `magenta`, `green`, `yellow`, `blue` and `red`.
 
 ## Config
 
@@ -434,6 +457,7 @@ directory, then at `~/.dv.yml`. The first file found wins.
 default_limit: 50        # rows when a command has no --limit of its own
 unicode: true            # overridden by --unicode / --ascii
 date_format: "%Y-%m-%d"  # how dates are displayed
+theme: neon              # colours for this project; see Themes
 charts:
   width: 60              # default chart width
 aliases:                 # saved views, run with: dv <file> alias <name>

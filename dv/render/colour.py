@@ -3,12 +3,15 @@
 Rich steps these down on terminals with fewer colours, so callers never check.
 """
 
+import re
 from dataclasses import dataclass, replace
 from functools import lru_cache
 
 from rich.color import Color
 from rich.style import Style
 from rich.text import Text
+
+from dv.core.errors import DvError
 
 RGB = tuple[int, int, int]
 
@@ -18,8 +21,8 @@ class Palette:
     night: RGB              # the screen, and what colours fade towards
     lit: RGB                # every other row of it, like the lines of a tube
     sky: tuple[RGB, RGB]    # behind the 3D graph, top to bottom
-    ink: RGB                # text on a bright colour
-    paper: RGB              # text on a dark one
+    ink: RGB                # text on fills that `paper` does not show up on
+    paper: RGB              # text
     glow: RGB               # the one thing to look at
     grey: RGB               # text that matters less
     line: RGB               # frames and rules
@@ -66,7 +69,7 @@ THEMES: dict[str, Palette] = {
         paper=(168, 244, 184), glow=(240, 255, 226), grey=(70, 150, 92), line=(24, 148, 66),
         bar=(8, 52, 24), found=(20, 96, 44),
         series=[(64, 240, 110), (22, 120, 62), (214, 255, 150), (40, 176, 128),
-                (92, 124, 28), (150, 250, 206), (0, 132, 116), (172, 200, 60)],
+                (92, 124, 28), (150, 250, 206), (0, 140, 110), (172, 200, 60)],
         heat=[(6, 40, 20), (10, 78, 38), (20, 128, 58), (50, 190, 80), (130, 236, 110),
               (232, 255, 180)],
         cool=[(22, 120, 62), (40, 180, 88), (64, 240, 110)],
@@ -83,6 +86,18 @@ THEMES: dict[str, Palette] = {
         cool=[(52, 92, 220), (56, 170, 240), (80, 235, 200)],
         named={"cyan": (76, 201, 240), "magenta": (244, 114, 182), "green": (74, 222, 128),
                "yellow": (251, 191, 36), "blue": (110, 150, 255), "red": (250, 105, 110)}),
+    # Ink on cream, for terminals with a light background.
+    "light": Palette(
+        night=(250, 245, 232), lit=(243, 236, 219), sky=((222, 230, 238), (250, 245, 232)),
+        ink=(255, 253, 246), paper=(44, 36, 28), glow=(150, 0, 70), grey=(116, 100, 82),
+        line=(176, 140, 96), bar=(230, 218, 190), found=(255, 218, 110),
+        series=[(29, 95, 191), (194, 65, 12), (109, 63, 209), (21, 128, 61),
+                (181, 23, 158), (161, 98, 7), (14, 132, 171), (190, 18, 60)],
+        heat=[(240, 222, 186), (244, 190, 120), (232, 138, 60), (204, 84, 32), (150, 40, 34),
+              (84, 16, 40)],
+        cool=[(120, 170, 226), (58, 122, 206), (29, 95, 191)],
+        named={"cyan": (29, 95, 191), "magenta": (181, 23, 158), "green": (21, 118, 56),
+               "yellow": (154, 88, 0), "blue": (14, 112, 146), "red": (196, 20, 36)}),
 }
 DEFAULT = "amber"
 
@@ -91,9 +106,52 @@ DEFAULT = "amber"
 hue = replace(THEMES[DEFAULT])
 
 
-def use(name: str) -> None:
-    vars(hue).update(vars(THEMES[name]))
+def use(look: Palette) -> None:
+    vars(hue).update(vars(look))
     on.cache_clear()
+
+
+def _rgb(value: object, where: str) -> RGB:
+    if not isinstance(value, str) or not re.fullmatch(r"#?[0-9a-fA-F]{6}", value):
+        raise DvError(f"{where} is not a colour: {value!r}",
+                      hint='Write it in quotes, like "#ffb020"; without them YAML drops it.')
+    return tuple(bytes.fromhex(value.removeprefix("#")))
+
+
+def custom(given: dict) -> dict[str, Palette]:
+    """Themes from their settings: a base theme, and the colours that differ from it."""
+    made = {}
+    for name, changes in given.items():
+        name = str(name).lower()
+        if name in THEMES:
+            raise DvError(f"{name!r} is a built-in theme", hint="Give yours another name.")
+        if not isinstance(changes, dict):
+            raise DvError(f"Theme {name!r} must be a mapping of colours")
+        changes = dict(changes)
+        base = str(changes.pop("base", DEFAULT)).lower()
+        if base not in THEMES:
+            raise DvError(f"Theme {name!r} has no such base: {base!r}",
+                          hint=f"Bases: {', '.join(THEMES)}")
+        start, new = vars(THEMES[base]), {}
+        for key, value in changes.items():
+            where = f"{key} in theme {name!r}"
+            if key not in start:
+                raise DvError(f"Unknown setting {where}",
+                              hint=f"Settings: base, {', '.join(start)}")
+            if key == "named":
+                if not isinstance(value, dict) or not value.keys() <= start[key].keys():
+                    raise DvError(f"{where} must map any of {', '.join(start[key])} to colours")
+                new[key] = start[key] | {n: _rgb(c, where) for n, c in value.items()}
+            elif key in ("sky", "series", "heat", "cool"):
+                most = 2 if key == "sky" else 99
+                if not isinstance(value, list) or not 2 <= len(value) <= most:
+                    raise DvError(f"{where} must be a list of 2 to {most} colours"
+                                  if most > 2 else f"{where} must be a list of 2 colours")
+                new[key] = [_rgb(c, where) for c in value]
+            else:
+                new[key] = _rgb(value, where)
+        made[name] = replace(THEMES[base], **new)
+    return made
 
 
 def mix(a: RGB, b: RGB, share: float) -> RGB:
@@ -108,11 +166,17 @@ def gradient(stops: list[RGB], share: float) -> RGB:
     return mix(stops[i], stops[i + 1], at - i)
 
 
+def contrast(a: RGB, b: RGB) -> float:
+    """WCAG contrast, from 1 to 21."""
+    low, high = sorted(sum(w * (c / 255) ** 2.2 for w, c in zip((0.2126, 0.7152, 0.0722), x,
+                                                                strict=True)) for x in (a, b))
+    return (high + 0.05) / (low + 0.05)
+
+
 @lru_cache(maxsize=8192)
 def on(back: RGB) -> RGB:
-    """Black or white, whichever contrasts more with this colour (WCAG luminance)."""
-    r, g, b = ((c / 255) ** 2.2 for c in back)
-    return hue.ink if r * 0.2126 + g * 0.7152 + b * 0.0722 > 0.14 else hue.paper
+    """The text colour that contrasts more with this one."""
+    return max(hue.ink, hue.paper, key=lambda text: contrast(text, back))
 
 
 @lru_cache(maxsize=8192)

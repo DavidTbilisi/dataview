@@ -54,11 +54,11 @@ def cli() -> None:
 # of them is also a per-command option, so seeing one later is always the
 # position mistake rather than a real flag. `--where` is deliberately absent:
 # `table` and `streak` take one of their own, and the two compose.
-_GLOBAL_ONLY = {"--json", "--unicode", "--ascii", "--table", "--format"}
+_GLOBAL_ONLY = {"--json", "--unicode", "--ascii", "--table", "--format", "--theme"}
 
 # Global options whose value is the next argument, needed to tell an option's
 # value apart from the input file when scanning argv.
-_GLOBAL_VALUE_OPTS = {"--table", "--where", "-w", "--format", "-f", "--also"}
+_GLOBAL_VALUE_OPTS = {"--table", "--where", "-w", "--format", "-f", "--also", "--theme"}
 
 
 def _command_names() -> set[str]:

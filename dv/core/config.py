@@ -23,13 +23,14 @@ class Config:
     default_limit: int | None = None   # None = each command keeps its own default
     unicode: bool = True
     date_format: str = "%Y-%m-%d"
+    theme: str | None = None           # None = the one picked with `dv themes`
     charts: ChartConfig = field(default_factory=ChartConfig)
     aliases: dict = field(default_factory=dict)
     budget: dict = field(default_factory=dict)
     path: Path | None = None
 
 
-def _parse(path: Path) -> Config:
+def _read(path: Path) -> dict:
     # Imported here rather than at module scope: pyyaml costs ~17ms to import,
     # and most runs have no .dv.yml to parse at all.
     import yaml
@@ -41,7 +42,11 @@ def _parse(path: Path) -> Config:
         raise DvError(f"Could not parse {path}", hint=str(e).splitlines()[0]) from e
     if not isinstance(data, dict):
         raise DvError(f"{path} must contain a mapping at the top level")
+    return data
 
+
+def _parse(path: Path) -> Config:
+    data = _read(path)
     cfg = Config(path=path)
     if "default_limit" in data:
         cfg.default_limit = int(data["default_limit"])
@@ -49,6 +54,8 @@ def _parse(path: Path) -> Config:
         cfg.unicode = bool(data["unicode"])
     if "date_format" in data:
         cfg.date_format = str(data["date_format"])
+    if data.get("theme"):
+        cfg.theme = str(data["theme"])
     if "charts" in data:
         charts = data["charts"] or {}
         width = charts.get("width")
@@ -65,14 +72,17 @@ def _theme_file() -> Path:
 
 
 def saved_theme() -> str | None:
-    """The theme picked with `dv themes`, if any.
-
-    Not a `.dv.yml` setting: a project's own file would hide the choice.
-    """
+    """The theme picked with `dv themes`, if any."""
     try:
         return _theme_file().read_text().strip()
     except (OSError, ValueError):       # never picked, or not readable as text
         return None
+
+
+def custom_themes() -> dict:
+    """The user's own themes. Not in `.dv.yml`, as a project's would hide the ones at home."""
+    path = _theme_file().with_name("themes.yml")
+    return _read(path) if path.exists() else {}
 
 
 def save_theme(name: str) -> None:

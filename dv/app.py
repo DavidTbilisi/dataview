@@ -16,9 +16,9 @@ from dv.core.errors import DvError
 from dv.core.query import require_columns, require_numeric
 from dv.core.sql import ident
 from dv.core.stdin import is_stdin, spool_stdin
-from dv.render.colour import DEFAULT, THEMES
+from dv.render.colour import DEFAULT
 from dv.render.json_out import set_json
-from dv.render.theme import console, set_charset, set_date_format, set_theme
+from dv.render.theme import console, set_charset, set_date_format, set_theme, warn
 
 app = typer.Typer(
     name="dv",
@@ -126,6 +126,10 @@ def main(
         "--where", "-w",
         help="SQL condition every command sees, e.g. --where \"amount > 100\".",
     )] = None,
+    theme: Annotated[str | None, typer.Option(
+        "--theme",
+        help="Colour theme for this run; `dv themes` lists them.",
+    )] = None,
     json_: Annotated[bool, typer.Option(
         "--json",
         help="Emit the command's data as JSON instead of drawing it.",
@@ -147,8 +151,13 @@ def main(
     # A terminal set to an older encoding cannot be sent block characters.
     set_charset(_config.unicode and console.encoding.lower().startswith("utf"))
     set_date_format(_config.date_format)
-    picked = saved_theme()
-    set_theme(picked if picked in THEMES else DEFAULT)
+    try:
+        set_theme(theme or _config.theme or saved_theme() or DEFAULT)
+    except DvError as e:
+        if theme:
+            raise
+        set_theme(DEFAULT)          # so that `dv themes` still works, to pick another
+        warn(f"{e.message}; using {DEFAULT}", hint=e.hint)
     set_json(json_)
 
     if file is not None:

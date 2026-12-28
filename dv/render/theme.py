@@ -13,6 +13,8 @@ from rich.console import Console
 from rich.default_styles import DEFAULT_STYLES
 from rich.theme import Theme
 
+from dv.core.config import custom_themes
+from dv.core.errors import DvError
 from dv.render import colour
 
 
@@ -127,11 +129,21 @@ def set_charset(use_unicode: bool) -> None:
     CHARS = UNICODE if use_unicode else ASCII
 
 
+def available() -> dict[str, colour.Palette]:
+    """The built-in themes, then the user's own."""
+    return {**colour.THEMES, **colour.custom(custom_themes())}
+
+
 def set_theme(name: str) -> None:
     """Recolour everything drawn from now on."""
     global THEME
+    name = name.lower()
+    # The file of the user's own is only read for one of those.
+    look = colour.THEMES.get(name) or available().get(name)
+    if look is None:
+        raise DvError(f"No theme called {name!r}", hint=f"Themes: {', '.join(available())}")
     THEME = name
-    colour.use(name)
+    colour.use(look)
     _THEME.styles.update(_styles().styles)      # the consoles hold on to this dictionary
 
 

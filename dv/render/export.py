@@ -3,6 +3,7 @@ from pathlib import Path
 
 from dv.core.schema import SchemaInfo
 from dv.core.stats import SummaryStats
+from dv.render.colour import RGB, hue
 from dv.render.theme import UNICODE
 
 
@@ -90,8 +91,22 @@ def export_markdown(
     path.write_text("".join(lines))
 
 
+def _css_theme() -> str:
+    """The theme's colours, except on paper, where a browser leaves the background out."""
+    def rgb(c: RGB) -> str:
+        return "rgb({},{},{})".format(*c)
+
+    return f"""
+@media screen {{
+body {{ background: {rgb(hue.night)}; color: {rgb(hue.paper)}; }}
+h1, h2, h3, th {{ color: {rgb(hue.accent)}; }}
+pre {{ background: {rgb(hue.lit)}; color: {rgb(hue.accent)}; border: 1px solid {rgb(hue.line)}; }}
+th, td {{ border-color: {rgb(hue.line)}; }}
+}}
+"""
+
+
 _HTML_CSS = """
-:root { color-scheme: light dark; }
 body { margin: 2rem auto; max-width: 60rem; padding: 0 1rem;
        font: 14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 h1, h2, h3 { font-weight: 600; line-height: 1.25; }
@@ -180,7 +195,7 @@ def export_html(
         '<html lang="en"><head><meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
         f"<title>Data Report: {name}</title>",
-        f"<style>{_HTML_CSS}</style></head><body>",
+        f"<style>{_HTML_CSS}{_css_theme()}</style></head><body>",
         f"<h1>Data Report: {name}</h1>",
     ]
     # A filtered report looks like a full one once it is saved, so say so.

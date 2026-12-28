@@ -9,6 +9,7 @@
 # default_limit: 50        # rows when a command has no --limit of its own
 # unicode: true            # overridden by --unicode / --ascii
 # date_format: "%d %b %Y"  # how dates are displayed
+# theme: neon              # colours for this project; list them with: dv themes
 # charts:
 #   width: 60              # default chart width
 
