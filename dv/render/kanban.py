@@ -7,7 +7,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
-from dv.render.colour import NAMED, on, style
+from dv.render.colour import hue, on, style
 from dv.render.common import section
 from dv.render.gantt import STATUS_KIND
 from dv.render.json_out import emit, json_mode
@@ -49,7 +49,7 @@ def render_kanban(columns: list[tuple[str, int, list[str]]], title: str) -> None
         cells = []
         for status, count, cards in part:
             colour = _COLOUR.get(STATUS_KIND.get(status.strip().lower()), "blue")
-            back = NAMED[colour]
+            back = hue.named[colour]
             heading = f" {status} {count:,} " if rich_colour() else f"{status} ({count:,})"
             stack = [Text("  ").append(heading, style(on(back), back, True) if rich_colour()
                                        else "bold cyan")]

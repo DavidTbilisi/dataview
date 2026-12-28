@@ -2,7 +2,7 @@ from datetime import date
 
 from rich.text import Text
 
-from dv.render.colour import COOL, shaded
+from dv.render.colour import hue, shaded
 from dv.render.common import bar_stops, section
 from dv.render.json_out import emit, json_mode
 from dv.render.theme import charset, console
@@ -73,7 +73,7 @@ def _bar(
         fill_ratio = (progress if progress is not None else 50) / 100
         filled = max(1, int(bar_len * fill_ratio))
         t.append("[", style="dim")
-        t.append_text(shaded(charset().bar * filled, COOL, bar_len))
+        t.append_text(shaded(charset().bar * filled, hue.cool, bar_len))
         t.append(charset().empty * (bar_len - filled), style="dim")
         t.append("]", style="dim")
     elif kind == "blocked":

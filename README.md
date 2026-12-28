@@ -414,6 +414,17 @@ dv --table orders shop.db schema
 dv --table orders shop.db query "SELECT c.name FROM data o JOIN customers c ON o.customer_id = c.id"
 ```
 
+## Themes
+
+```bash
+dv themes           # list them, with a sample of each
+dv themes neon      # use this one from now on
+```
+
+There are four, all for dark terminals: `amber` (the default), `neon`, `green`
+and `blue`. In the tui, `t` steps through them. The choice is kept in
+`~/.config/dv/theme`; delete that file to go back to the default.
+
 ## Config
 
 Optional `.dv.yml`, looked up next to the input file, then in the working

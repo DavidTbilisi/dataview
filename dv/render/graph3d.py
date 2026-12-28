@@ -20,7 +20,7 @@ from rich.markup import escape
 from rich.text import Text
 
 from dv.core.graph import Graph
-from dv.render.colour import GLOW, NIGHT, PAPER, RGB, SERIES, mix, on, style
+from dv.render.colour import RGB, hue, mix, on, style
 from dv.render.common import section
 from dv.render.graph import emit_graph, graph_summary, groups, short_name
 from dv.render.screen import Screen, events, keyboard
@@ -32,8 +32,6 @@ Cell = tuple[str, RGB | None, RGB | None, bool]     # character, colour, backgro
 _CAMERA = 3.0                       # distance from the centre of a shape of radius 1
 _FRAME = 1 / 30
 _MAX_LABELS = 30
-_SKY = (30, 8, 4), (6, 2, 1)       # background, top to bottom
-_CHOSEN = GLOW
 _LIGHT = (-0.45, 0.6, 0.66)
 # Bit of each dot in a braille cell, by row then column.
 _DOTS = ((0x01, 0x08), (0x02, 0x10), (0x04, 0x20), (0x40, 0x80))
@@ -111,7 +109,7 @@ class Scene:
         # Smaller in a crowd, larger when well connected.
         base = 0.105 / max(1.0, len(self.points) / 12) ** 0.4
         self.size = {n: base * (0.55 + 0.75 * sqrt(c / most)) for n, c in count.items()}
-        self.colour = {n: SERIES[g % len(SERIES)]
+        self.colour = {n: hue.series[g % len(hue.series)]
                        for n, g in groups(list(self.points), self.links).items()}
 
 
@@ -126,7 +124,8 @@ class View:
 
 
 @lru_cache(maxsize=2048)
-def _ball(quarters: int, colour: RGB, keep: int) -> list[tuple[int, int, RGB, float, float]]:
+def _ball(quarters: int, colour: RGB, keep: int,
+          night: RGB) -> list[tuple[int, int, RGB, float, float]]:
     """A lit sphere of this radius in quarter pixels, keeping `keep` 24ths of its colour.
 
     Gives each pixel's x, y, colour, how much of it is covered, and its height
@@ -145,7 +144,7 @@ def _ball(quarters: int, colour: RGB, keep: int) -> list[tuple[int, int, RGB, fl
             lit = max(0.0, nx * _LIGHT[0] + ny * _LIGHT[1] + nz * _LIGHT[2])
             light, shine = 0.28 + 0.8 * lit, lit ** 18 * 0.75
             shade = tuple(min(255, c * light + (255 - c * light) * shine) for c in colour)
-            out.append((dx, dy, mix(NIGHT, shade, keep / 24), cover, nz))
+            out.append((dx, dy, mix(night, shade, keep / 24), cover, nz))
     return out
 
 
@@ -163,7 +162,7 @@ def cells(scene: Scene, width: int, height: int, view: View, backdrop: bool = Fa
     across, down = width * 2, height * 4            # dots, which are roughly square
     # At the edge of the sphere, perspective enlarges by at most ~1.06.
     scale = view.zoom * min(across, down) / 2 * 0.86
-    sky = [mix(*_SKY, r / max(1, height - 1)) if backdrop else NIGHT for r in range(height)]
+    sky = [mix(*hue.sky, r / max(1, height - 1)) if backdrop else hue.night for r in range(height)]
     spots, radius = {}, {}
     for name, p in scene.points.items():
         x, y, z = turned(p, view.yaw, view.pitch)
@@ -190,8 +189,9 @@ def cells(scene: Scene, width: int, height: int, view: View, backdrop: bool = Fa
         px, py, r = int(x // 2), int(y // 2), radius[name]
         if not (-r <= px < width + r and -r <= py < height * 2 + r):
             continue
-        colour = _CHOSEN if name == chosen else scene.colour[name]
-        for dx, dy, shade, cover, nz in _ball(round(r * 4), colour, round(faded(name) * 24)):
+        colour = hue.glow if name == chosen else scene.colour[name]
+        for dx, dy, shade, cover, nz in _ball(round(r * 4), colour, round(faded(name) * 24),
+                                                 hue.night):
             at = py + dy, px + dx
             if at in pixels or not (0 <= at[0] < height * 2 and 0 <= at[1] < width):
                 continue
@@ -238,7 +238,7 @@ def cells(scene: Scene, width: int, height: int, view: View, backdrop: bool = Fa
                 if view.clock is not None and dimmed == 1:
                     # A comet head every 36 dots, with a tail behind it.
                     behind = (view.clock * 22 - i) % 36
-                    colour = mix(colour, PAPER, 0.85 * exp(-behind / 3))
+                    colour = mix(colour, hue.paper, 0.85 * exp(-behind / 3))
                 nearest[cell] = z, colour
 
     drawn: dict[tuple[int, int], Cell] = {}
@@ -284,14 +284,14 @@ def cells(scene: Scene, width: int, height: int, view: View, backdrop: bool = Fa
             room = {(row, c) for c in range(start - 1, start + long + 1)}
             if start < 0 or start + long > width or room & (taken - {(row, col)}):
                 continue
-            colour = mix(sky[row], mix(scene.colour[name], PAPER, 0.55), faded(name))
+            colour = mix(sky[row], mix(scene.colour[name], hue.paper, 0.55), faded(name))
             at = start
             for ch in text:
                 wide = cell_len(ch)
                 if not wide:
                     continue
                 behind = pixels.get((row * 2, at)) or pixels.get((row * 2 + 1, at))
-                drawn[row, at] = (ch, _CHOSEN if name == chosen else on(behind) if behind
+                drawn[row, at] = (ch, hue.glow if name == chosen else on(behind) if behind
                                   else colour, behind if fine else None, True)
                 if wide == 2:
                     drawn[row, at + 1] = "", None, None, False
@@ -332,7 +332,7 @@ def painted(drawn: dict[tuple[int, int], Cell], width: int, height: int) -> list
     system = console.color_system
     rows = []
     for r in range(height):
-        sky = mix(*_SKY, r / max(1, height - 1))
+        sky = mix(*hue.sky, r / max(1, height - 1))
         out, last = [], None
         for c in range(width):
             ch, fore, back, bold = drawn.get((r, c), (" ", None, None, False))
@@ -373,7 +373,7 @@ def _banner(drawn: dict[tuple[int, int], Cell], row: int, col: int, width: int,
 
 def _explore(scene: Scene, title: str, focus: str | None, read) -> None:
     """Redraw until q is pressed."""
-    grey, order = (176, 96, 52), sorted(scene.points)
+    grey, order = hue.grey, sorted(scene.points)
     start = View(chosen=focus)
     view = View(zoom=0.35, chosen=focus)            # opens by flying in
     aim = View(chosen=focus)                        # where the view is easing towards
@@ -395,24 +395,24 @@ def _explore(scene: Scene, title: str, focus: str | None, read) -> None:
             width, height = screen.measure()
             drawn, where = cells(scene, width, height, view, backdrop=True)
             _banner(drawn, 0, 1, width, [
-                (title, PAPER, True),
+                (title, hue.paper, True),
                 (f"   {len(scene.points)} nodes  {len(scene.links)} links", grey, False)])
             if view.chosen is not None and height > 6:
                 name = view.chosen
-                _banner(drawn, 2, 1, width, [(name, _CHOSEN, True)])
+                _banner(drawn, 2, 1, width, [(name, hue.glow, True)])
                 for row, sign, others in ((3, charset().arrow, scene.leads[name]),
                                           (4, "<-" if charset().name == "ascii" else "←",
                                            scene.comes[name])):
                     more = f", +{len(others) - 6} more" if len(others) > 6 else ""
                     listed = ", ".join(short_name(o) for o in others[:6]) or "nothing"
-                    _banner(drawn, row, 1, width, [(f"{sign} ", _CHOSEN, False),
-                                                   (listed + more, PAPER, False)])
+                    _banner(drawn, row, 1, width, [(f"{sign} ", hue.glow, False),
+                                                   (listed + more, hue.paper, False)])
             tips = [("drag", "turn"), ("wheel", "zoom"), ("click", "choose"), ("tab", "next"),
                     ("space", "stop" if spinning else "spin"), ("l", "labels"), ("r", "reset"),
                     ("q", "quit")]
             _banner(drawn, height - 1, 1, width,
                     [part for key, does in tips
-                     for part in ((key, SERIES[0], True), (f" {does}   ", grey, False))])
+                     for part in ((key, hue.series[0], True), (f" {does}   ", grey, False))])
             screen.show(painted(drawn, width, height))
             found, pending = events(pending + read(max(0.0, _FRAME - time.monotonic() + now)))
             for event in found:

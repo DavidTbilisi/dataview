@@ -15,6 +15,7 @@ from dv.commands import (  # noqa: F401  (imported for command registration)
     exports,
     inspect,
     money,
+    themes,
     timeseries,
     tui,
 )
@@ -115,11 +116,12 @@ def _default_to_stdin() -> None:
     would still win - and only when stdin is a pipe, so a plain `dv summary` at
     a prompt keeps its "no input file" advice.
     """
-    if sys.stdin.isatty() or _input_positions():
+    if _input_positions():
         return
     names = _command_names()
     at = next((i for i, a in enumerate(sys.argv) if i and a in names), None)
-    if at is not None:
+    # `themes` reads no input, so it never needs one, and `-` is never read.
+    if at is not None and (sys.argv[at] == "themes" or not sys.stdin.isatty()):
         sys.argv.insert(at, STDIN_ARG)
 
 

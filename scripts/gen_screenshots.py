@@ -6,11 +6,15 @@ The commands come from the smoke tests' CASES, which a test keeps complete, so
 a new command gets its screenshot without anything to add here.
 """
 import io
+import os
 import shlex
 import sys
+import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
+
+os.environ["XDG_CONFIG_HOME"] = tempfile.mkdtemp()      # the default theme, not the one picked here
 
 from rich.console import Console
 from rich.text import Text
@@ -30,7 +34,7 @@ OUT = Path("docs/screenshots")
 SKIP = {"alias"}    # draws the same table and bars as group-by
 HEADINGS = {
     "inspect": "Inspect", "aggregate": "Group and rank", "charts": "Charts",
-    "timeseries": "Time", "money": "Money", "exports": "Compare",
+    "timeseries": "Time", "money": "Money", "exports": "Compare", "themes": "Look",
 }
 
 

@@ -4,6 +4,7 @@ Looked up next to the input file, then in the working directory, then in the
 home directory. The first file found wins.
 """
 
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -57,6 +58,30 @@ def _parse(path: Path) -> Config:
     if "budget" in data:
         cfg.budget = data["budget"] or {}
     return cfg
+
+
+def _theme_file() -> Path:
+    return Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "dv" / "theme"
+
+
+def saved_theme() -> str | None:
+    """The theme picked with `dv themes`, if any.
+
+    Not a `.dv.yml` setting: a project's own file would hide the choice.
+    """
+    try:
+        return _theme_file().read_text().strip()
+    except (OSError, ValueError):       # never picked, or not readable as text
+        return None
+
+
+def save_theme(name: str) -> None:
+    path = _theme_file()
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(name + "\n")
+    except OSError as e:
+        raise DvError(f"Could not save the theme to {path}", hint=e.strerror) from e
 
 
 def load_config(search_dir: Path | None = None) -> Config:

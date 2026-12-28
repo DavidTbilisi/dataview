@@ -12,7 +12,7 @@ from rich.markup import escape
 from rich.text import Text
 
 from dv.core.flow import Flow, Key
-from dv.render.colour import NAMED, NIGHT, PAPER, mix, on, style
+from dv.render.colour import hue, mix, on, style
 from dv.render.common import fmt_num, section, subsection
 from dv.render.graph import _break_loops, _reorder, short_name
 from dv.render.json_out import emit, json_mode
@@ -167,12 +167,12 @@ def draw(layers: list[list[_Node]], bands: list[_Band], rows: int, width: int) -
         look = band.a.look
         i = band.a.layer
         x0 = at[i] + 1
-        start, end = (NAMED[_COLOURS[n.look % len(_COLOURS)]] for n in (band.a, band.b))
+        start, end = (hue.named[_COLOURS[n.look % len(_COLOURS)]] for n in (band.a, band.b))
         length = at[i + 1] - x0
         for x, covered in enumerate(path(band, labels[i], length)):
             for r in covered:
                 if blend:           # shades from one node's colour into the other's
-                    colour = mix(NIGHT, mix(start, end, x / max(1, length - 1)), 0.5)
+                    colour = mix(hue.night, mix(start, end, x / max(1, length - 1)), 0.5)
                     spot = r, x0 + x
                     if spot in flowing:
                         colour = mix(flowing[spot], colour, 0.6)
@@ -186,13 +186,14 @@ def draw(layers: list[list[_Node]], bands: list[_Band], rows: int, width: int) -
             colour = _COLOURS[n.look % len(_COLOURS)]
             for r in range(n.top, n.top + n.rows):
                 canvas[r, x] = ((charset().solid, f"bold {colour}") if n.name else
-                                (charset().solid, style(mix(NIGHT, NAMED[colour], 0.5))) if blend
+                                (charset().solid,
+                                 style(mix(hue.night, hue.named[colour], 0.5))) if blend
                                 else (texture[n.look % len(texture)], colour))
             if n.name:
                 # One ink for the whole label, though the colour behind it may shift.
                 row = n.top + (n.rows - 1) // 2
                 end = flowing.get((row, x + len(n.label)))
-                ink = on(end) if end else PAPER
+                ink = on(end) if end else hue.paper
                 for k, ch in enumerate(f" {n.label} "):
                     spot = row, x + 1 + k
                     back = flowing.get(spot)

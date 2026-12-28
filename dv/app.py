@@ -9,15 +9,16 @@ from typing import Annotated
 
 import typer
 
-from dv.core.config import Config, load_config
+from dv.core.config import Config, load_config, saved_theme
 from dv.core.datasource import DataSource
 from dv.core.detect import is_glob, make_datasource
 from dv.core.errors import DvError
 from dv.core.query import require_columns, require_numeric
 from dv.core.sql import ident
 from dv.core.stdin import is_stdin, spool_stdin
+from dv.render.colour import DEFAULT, THEMES
 from dv.render.json_out import set_json
-from dv.render.theme import console, set_charset, set_date_format
+from dv.render.theme import console, set_charset, set_date_format, set_theme
 
 app = typer.Typer(
     name="dv",
@@ -146,6 +147,8 @@ def main(
     # A terminal set to an older encoding cannot be sent block characters.
     set_charset(_config.unicode and console.encoding.lower().startswith("utf"))
     set_date_format(_config.date_format)
+    picked = saved_theme()
+    set_theme(picked if picked in THEMES else DEFAULT)
     set_json(json_)
 
     if file is not None:

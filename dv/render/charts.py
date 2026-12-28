@@ -3,7 +3,7 @@ from math import atan2, log1p, pi, sqrt
 from rich.text import Text
 
 from dv.core.stats import ScatterGrid
-from dv.render.colour import COOL, HEAT, RGB, SERIES, gradient, mix, shaded, style
+from dv.render.colour import RGB, gradient, hue, mix, shaded, style
 from dv.render.common import section
 from dv.render.graph3d import _DOTS
 from dv.render.json_out import emit, json_mode
@@ -14,7 +14,7 @@ def _bar_text(value: float, max_value: float, width: int) -> Text:
     """A proportional bar in the active charset, with a fractional tail if it has one."""
     if max_value == 0:
         return Text(" " * width)
-    return shaded(charset().bar_of(value, max_value, width), COOL, width)
+    return shaded(charset().bar_of(value, max_value, width), hue.cool, width)
 
 
 def render_bar(
@@ -133,7 +133,7 @@ def render_scatter(
             else:
                 crowd = (log1p(n) - log1p(1)) / ((most - log1p(1)) or 1)
                 line.append(chr(0x2800 + masks[r, c]) if fine else charset().dot,
-                            style(gradient([SERIES[0], *HEAT[3:]], crowd), bold=n > 1))
+                            style(gradient([hue.series[0], *hue.heat[3:]], crowd), bold=n > 1))
 
         console.print(line)
 
@@ -229,7 +229,7 @@ def render_composition(
     label_width = max(len(str(k)) for k, _ in rows)
     term_width  = console.width or 80
     ring: list[Text] = []
-    colours = [SERIES[i % len(SERIES)] for i in range(len(rows))]
+    colours = [hue.series[i % len(hue.series)] for i in range(len(rows))]
     if rich_colour() and term_width >= label_width + 60 and all(v >= 0 for _, v in rows):
         height = max(9, min(13, len(rows)))
         ring = donut([(v / total, c) for (_, v), c in zip(rows, colours, strict=True)], height)
@@ -283,7 +283,7 @@ def area(values: list[float], width: int, height: int) -> list[Text]:
         line = Text()
         for level in levels:
             part = max(0, min(8, level - base))
-            line.append(glyphs[part], style(gradient(COOL, (base + part) / (height * 8))))
+            line.append(glyphs[part], style(gradient(hue.cool, (base + part) / (height * 8))))
         lines.append(line)
     return lines
 

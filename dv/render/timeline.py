@@ -2,7 +2,7 @@ from datetime import date, datetime
 
 from rich.text import Text
 
-from dv.render.colour import COOL, shaded
+from dv.render.colour import hue, shaded
 from dv.render.common import section
 from dv.render.json_out import emit, json_mode
 from dv.render.theme import charset, console
@@ -82,7 +82,7 @@ def render_timeline(
             line.append(charset().milestone, style=_MILESTONE_STYLE)
             line.append(" " * (bar_width - offset))
         else:
-            line.append_text(shaded(charset().bar * span, COOL, span))
+            line.append_text(shaded(charset().bar * span, hue.cool, span))
             line.append(" " * (bar_width - offset - span))
         line.append("  ")
         line.append(date_str, style="dim")

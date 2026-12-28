@@ -5,7 +5,7 @@ from collections import defaultdict
 from rich.markup import escape
 from rich.text import Text
 
-from dv.render.colour import NAMED, NIGHT, RGB, mix, on, style
+from dv.render.colour import RGB, hue, mix, on, style
 from dv.render.common import fmt_num, kv_pairs, section
 from dv.render.graph import _GLYPHS, short_name
 from dv.render.json_out import emit, json_mode
@@ -136,10 +136,10 @@ def draw(groups: list[tuple[str, float, list[tuple[str, float]]]], width: int,
     plain = charset().name == "ascii"
     fill: dict[tuple[int, int], RGB] = {}
     for i, ((_, _, kids), box) in enumerate(zip(groups, boxes, strict=True)):
-        colour = NAMED[_COLOURS[i % len(_COLOURS)]]
+        colour = hue.named[_COLOURS[i % len(_COLOURS)]]
         rects = tile([v for _, v in kids], box) if kids else [box]
         for k, (top, left, bottom, right) in enumerate(rects):
-            shade = mix(NIGHT, colour, 0.55 - 0.3 * k / max(1, len(rects)))
+            shade = mix(hue.night, colour, 0.55 - 0.3 * k / max(1, len(rects)))
             for r in range(top, bottom + 1):
                 for c in range(left, right + 1):
                     fill[r, c] = shade
@@ -159,7 +159,7 @@ def draw(groups: list[tuple[str, float, list[tuple[str, float]]]], width: int,
                             .get(mask, "+"), "default" if frame else "dim")
             else:
                 line.append((_HEAVY if frame else _GLYPHS)[mask],
-                            style(NIGHT if back else None, back))
+                            style(hue.night if back else None, back))
         lines.append(line)
     return lines, unnamed
 

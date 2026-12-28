@@ -7,7 +7,7 @@ from rich.markup import escape
 from rich.text import Text
 
 from dv.core.errors import DvError
-from dv.render.colour import NAMED, NIGHT, PAPER, RGB, mix, style
+from dv.render.colour import RGB, hue, mix, style
 from dv.render.common import fmt_num, section, simple_table
 from dv.render.graph import short_name
 from dv.render.graph3d import _DOTS
@@ -70,7 +70,7 @@ def draw(shapes: list[Shape], ends: list[float], labels: list[str], width: int,
             for r in range(height):             # tint what the shape covers
                 for c in range(width):
                     if _inside(at, c * 2 + 1, r * 4 + 2):
-                        fill[r, c] = mix(fill.get((r, c), NIGHT), NAMED[colour], 0.28)
+                        fill[r, c] = mix(fill.get((r, c), hue.night), hue.named[colour], 0.28)
     for cell, letter, how in marks:
         cells[cell] = letter, how
 
@@ -93,7 +93,8 @@ def draw(shapes: list[Shape], ends: list[float], labels: list[str], width: int,
         for c in range(width):
             ch, how = cells.get((r, c), (" ", ""))
             if (r, c) in fill:
-                fore = NAMED.get(how.removeprefix("bold "), PAPER if how == "bold" else (120,) * 3)
+                fore = hue.named.get(how.removeprefix("bold "),
+                                     hue.paper if how == "bold" else (120,) * 3)
                 out.append(ch, style(fore, fill[r, c], "bold" in how))
             else:
                 out.append(ch, how)

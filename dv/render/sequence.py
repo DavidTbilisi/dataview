@@ -3,7 +3,7 @@
 from rich.markup import escape
 from rich.text import Text
 
-from dv.render.colour import SERIES, on, style
+from dv.render.colour import hue, on, style
 from dv.render.common import section
 from dv.render.graph import short_name
 from dv.render.json_out import emit, json_mode
@@ -63,7 +63,7 @@ def draw(messages: list[Message], x: dict[str, int], label: int) -> list[Text]:
         return out
 
     names = []
-    colour = {n: SERIES[i % len(SERIES)] for i, n in enumerate(x)}
+    colour = {n: hue.series[i % len(hue.series)] for i, n in enumerate(x)}
     for n, p in x.items():
         name, own = short_name(n, max(label, 8)), colour[n]
         box, how = ((f" {name} ", style(on(own), own, True)) if rich_colour()

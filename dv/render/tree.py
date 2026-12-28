@@ -1,6 +1,6 @@
 from rich.text import Text
 
-from dv.render.colour import PAPER, SERIES, mix, style
+from dv.render.colour import hue, mix, style
 from dv.render.json_out import emit, json_mode
 from dv.render.theme import charset, console
 
@@ -36,10 +36,10 @@ def render_tree(rows: list[dict], path_cols: list[str], root_label: str = "Root"
         for i, (name, children) in enumerate(items):
             is_last = i == len(items) - 1
             # One colour per top-level branch, paler with each level down.
-            colour = branch_colour or SERIES[i % len(SERIES)]
+            colour = branch_colour or hue.series[i % len(hue.series)]
             console.print(Text.assemble(
                 (prefix + (last if is_last else branch), "dim"),
-                (name, style(mix(colour, PAPER, min(0.8, depth * 0.35)), bold=bool(children)))))
+                (name, style(mix(colour, hue.paper, min(0.8, depth * 0.35)), bold=bool(children)))))
             if children:
                 walk(children, prefix + (blank if is_last else pipe), depth + 1, colour)
 

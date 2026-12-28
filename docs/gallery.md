@@ -519,3 +519,13 @@ dv examples/expenses.csv diff examples/money.csv --key date
 ```
 
 ![diff](screenshots/diff.svg)
+
+## Look
+
+### themes
+
+```bash
+dv examples/expenses.csv themes
+```
+
+![themes](screenshots/themes.svg)

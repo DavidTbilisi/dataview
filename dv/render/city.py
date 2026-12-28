@@ -4,7 +4,7 @@ from rich.cells import cell_len, set_cell_size
 from rich.markup import escape
 from rich.text import Text
 
-from dv.render.colour import GLOW, HEAT, LINE, NIGHT, PAPER, RGB, gradient, mix, style
+from dv.render.colour import RGB, gradient, hue, mix, style
 from dv.render.common import fmt_num, kv_pairs, section
 from dv.render.graph3d import _DOTS
 from dv.render.json_out import emit, json_mode
@@ -47,7 +47,7 @@ class _Canvas:
             if not 0 <= x < self.width:
                 continue
             cell = y // 4, x // 2
-            self.walls.setdefault(cell, [NIGHT] * 8)[y % 4 * 2 + x % 2] = colour
+            self.walls.setdefault(cell, [hue.night] * 8)[y % 4 * 2 + x % 2] = colour
             if cell in self.dots:
                 self.dots[cell] &= ~_DOTS[y % 4][x % 2]
 
@@ -72,7 +72,7 @@ class _Canvas:
                 if (r, c) in self.walls:        # what covers most of the character
                     wall = self.walls[r, c]
                     back = max(wall, key=wall.count)
-                    back = None if back == NIGHT else back
+                    back = None if back == hue.night else back
                 if (r, c) in self.words:
                     ch, colour = self.words[r, c]
                     line.append(ch, style(colour))
@@ -118,7 +118,7 @@ def draw(rows: list[str], cols: list[str], amounts: dict[tuple[str, str], float]
     def at(u: float, v: float, up: float = 0) -> Spot:
         return start_x + (u - v) * wide, start_y + (u + v) * deep - up
 
-    ground = mix(NIGHT, LINE, 0.6)
+    ground = mix(hue.night, hue.line, 0.6)
     for u in range(n + 1):
         canvas.line(at(u, 0), at(u, m), ground)
     for v in range(m + 1):
@@ -134,7 +134,7 @@ def draw(rows: list[str], cols: list[str], amounts: dict[tuple[str, str], float]
         share = amount / tallest
         up = max(2.0, share * ceiling)
         top = amount == tallest
-        colour = GLOW if top else gradient(HEAT, 0.35 + 0.6 * share)
+        colour = hue.glow if top else gradient(hue.heat, 0.35 + 0.6 * share)
         near, far = _WALL, 1 - _WALL
         back, west, east, front = ((u + near, v + near), (u + near, v + far),
                                    (u + far, v + near), (u + far, v + far))
@@ -145,8 +145,8 @@ def draw(rows: list[str], cols: list[str], amounts: dict[tuple[str, str], float]
                              (x2 - x) / max(1, x2 - x1)))
             side = y0 if x <= x1 else y2
             eaves, foot = side - up + (y1 - side) * f, side + (y1 - side) * f
-            canvas.fill(x, side - up + (roof - side + up) * f, eaves, mix(NIGHT, colour, 0.15))
-            canvas.fill(x, eaves, foot, mix(NIGHT, colour, 0.08 if x <= x1 else 0.03))
+            canvas.fill(x, side - up + (roof - side + up) * f, eaves, mix(hue.night, colour, 0.15))
+            canvas.fill(x, eaves, foot, mix(hue.night, colour, 0.08 if x <= x1 else 0.03))
         for a, b in ((west, front), (front, east)):
             canvas.line(at(*a), at(*b), colour, True)
         for a, b in ((west, back), (back, east), (east, front), (front, west)):
@@ -161,10 +161,10 @@ def draw(rows: list[str], cols: list[str], amounts: dict[tuple[str, str], float]
     for u, name in enumerate(map(_short, cols)):
         x, y = at(u + 0.5, m)
         canvas.write(name, max(0, int(x // 2) - cell_len(name) - 1),
-                     min(height - 1, int(y // 4)), PAPER)
+                     min(height - 1, int(y // 4)), hue.paper)
     for v, name in enumerate(map(_short, rows)):
         x, y = at(n, v + 0.5)
-        canvas.write(name, int(x // 2) + 2, min(height - 1, int(y // 4)), PAPER)
+        canvas.write(name, int(x // 2) + 2, min(height - 1, int(y // 4)), hue.paper)
     return canvas.lines()
 
 

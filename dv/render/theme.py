@@ -13,15 +13,22 @@ from rich.console import Console
 from rich.default_styles import DEFAULT_STYLES
 from rich.theme import Theme
 
-from dv.render.colour import NAMED, PAPER
+from dv.render import colour
 
-# Every colour name in the renderers means this palette, not the terminal's own 16.
-_THEME = Theme({f"{how}{name}": f"{how}rgb({r},{g},{b})" for name, (r, g, b) in NAMED.items()
-                for how in ("", "bold ", "dim ", "italic ", "bold dim ")}
-               # Plain text, and the numbers and names Rich picks out of it.
-               | {"default": "rgb({},{},{})".format(*PAPER)}
-               | {name: "rgb({},{},{})".format(*NAMED["cyan"]) for name in DEFAULT_STYLES
-                  if name.startswith("repr.")})
+
+def _styles() -> Theme:
+    """Every colour name in the renderers means the palette, not the terminal's own 16."""
+    named = colour.hue.named
+    return Theme({f"{how}{name}": f"{how}rgb({r},{g},{b})" for name, (r, g, b) in named.items()
+                  for how in ("", "bold ", "dim ", "italic ", "bold dim ")}
+                 # Plain text, and the numbers and names Rich picks out of it.
+                 | {"default": "rgb({},{},{})".format(*colour.hue.paper)}
+                 | {name: "rgb({},{},{})".format(*named["cyan"]) for name in DEFAULT_STYLES
+                    if name.startswith("repr.")})
+
+
+_THEME = _styles()
+THEME: str = colour.DEFAULT
 
 console = Console(theme=_THEME, style="default")
 # Warnings go to stderr so they never land in a redirected report or a pipe.
@@ -118,6 +125,14 @@ def set_charset(use_unicode: bool) -> None:
     """Select the active charset. Called once from the CLI callback."""
     global CHARS
     CHARS = UNICODE if use_unicode else ASCII
+
+
+def set_theme(name: str) -> None:
+    """Recolour everything drawn from now on."""
+    global THEME
+    THEME = name
+    colour.use(name)
+    _THEME.styles.update(_styles().styles)      # the consoles hold on to this dictionary
 
 
 def set_date_format(fmt: str) -> None:

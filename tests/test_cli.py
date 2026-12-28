@@ -117,6 +117,7 @@ CASES: list[tuple[str, str, list[str]]] = [
     # compare and export
     ("diff",            EXPENSES, ["diff", MONEY, "--key", "date"]),
     ("alias",           EXPENSES, ["alias", "money"]),
+    ("themes",          EXPENSES, ["themes"]),
 ]
 
 

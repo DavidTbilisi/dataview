@@ -11,7 +11,7 @@ from rich.rule import Rule
 from rich.table import Table as RichTable
 from rich.text import Text
 
-from dv.render.colour import COOL, HEAT, LINE, NAMED, NIGHT, gradient, mix, on, shaded
+from dv.render.colour import gradient, hue, mix, on, shaded
 from dv.render.colour import style as tint
 from dv.render.theme import (
     charset,
@@ -98,7 +98,7 @@ def heat(share: float, width: int = 2, label: str = "") -> Text:
         return Text(ramp(share).ljust(width))
     if share <= 0:
         return Text("·".center(width), style="dim")
-    back = gradient(HEAT, 0.12 + 0.88 * share)
+    back = gradient(hue.heat, 0.12 + 0.88 * share)
     return Text(label.center(width), style=tint(on(back), back))
 
 
@@ -113,8 +113,10 @@ def heat_legend(low: str = "none", high: str = "high") -> Text:
 
 def bar_stops(style: str) -> list:
     """The gradient for a bar of a named colour, dark to full."""
-    colour = NAMED.get(style.removeprefix("bold "))
-    return COOL if colour in (None, NAMED["cyan"]) else [mix(NIGHT, colour, 0.5), colour]
+    colour = hue.named.get(style.removeprefix("bold "))
+    if colour in (None, hue.accent):
+        return hue.cool
+    return [mix(hue.night, colour, 0.5), colour]
 
 
 def bar_width(label_width: int, value_width: int, gutter: int = 8,
@@ -143,7 +145,7 @@ def section(title: str, subtitle: str = "", style: str = "bold cyan") -> None:
         heading += f"  [dim]{subtitle}[/dim]"
     console.print()
     if rich_colour():
-        edge = tint(LINE)
+        edge = tint(hue.line)
         line = Text().append("╞═╡ ", edge).append_text(Text.from_markup(heading))
         line.append(" ╞", edge)
         line.append("═" * (console.width - line.cell_len - 1) + "╡", edge)

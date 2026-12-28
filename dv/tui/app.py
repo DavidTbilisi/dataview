@@ -19,7 +19,8 @@ from dv.core.errors import DvError
 from dv.core.query import run_query
 from dv.core.schema import ColumnInfo, get_schema
 from dv.core.sql import ident, lit
-from dv.render.colour import GLOW, LINE, NAMED, NIGHT, PAPER, RGB, mix, on, style
+from dv.render import theme
+from dv.render.colour import RGB, THEMES, hue, mix, on, style
 from dv.render.screen import Event, Screen, events
 from dv.render.theme import charset, console, err_console
 
@@ -29,13 +30,8 @@ _PAGE = 200                 # rows fetched at a time
 _WIDEST = 40                # characters a table column can take
 _SIDE = 22                  # width of the chart list
 
-_BAR: RGB = (66, 18, 8)
-_GREY: RGB = (186, 98, 52)
-_ACCENT = NAMED["cyan"]
-_FOUND: RGB = (140, 34, 12)
-_SCAN: list[RGB] = [NIGHT, (17, 6, 4)]        # alternate rows, like the lines of a tube
 _KIND = {"integer": "number", "float": "number", "date": "date", "datetime": "date"}
-_KIND_COLOUR = {"number": NAMED["green"], "date": NAMED["yellow"], "text": NAMED["cyan"]}
+_KIND_COLOUR = {"number": "green", "date": "yellow", "text": "cyan"}
 _PLAIN = str.maketrans("┌┐└┘├┤┬┴┼─│╘╛╧═", "+++++++++-|+++=")
 _CODE = re.compile(r"(\x1b\[[\d;]*m)")
 
@@ -76,6 +72,7 @@ HELP = """
     tab  shift-tab  1-5    change tab
     f                      filter with a SQL condition, e.g. amount > 100
     x                      clear the filter
+    t                      next colour theme
     :                      run SQL, or any dv command, e.g. hist amount --bins 20
     r                      read the file again
     q                      quit
@@ -97,7 +94,7 @@ HELP = """
 
 def paint(text: str, fore: RGB | None = None, back: RGB | None = None, bold: bool = False) -> str:
     if not console.color_system:
-        return f"\x1b[7m{text}\x1b[0m" if back and back != _BAR else text
+        return f"\x1b[7m{text}\x1b[0m" if back and back != hue.bar else text
     return style(fore, back, bold).render(text, color_system=console._color_system)
 
 
@@ -106,7 +103,7 @@ def backdrop(line: str, row: int) -> str:
     if not console.color_system:
         return line
     # The text colour too, as the terminal's own may be black.
-    base = paint(" ", PAPER, _SCAN[row % 2]).split(" ")[0]
+    base = paint(" ", hue.paper, hue.lit if row % 2 else hue.night).split(" ")[0]
     return base + line.replace("\x1b[0m", "\x1b[0m" + base)
 
 
@@ -345,7 +342,7 @@ class Tui:
             console._width = usual          # None follows the terminal
         lines = (warned.get() + printed.get()).split("\n")
         if failed is not None:
-            lines += ["", *(paint(f"  {clean(part)}", NAMED["red"] if i == 0 else _GREY)
+            lines += ["", *(paint(f"  {clean(part)}", hue.named["red"] if i == 0 else hue.grey)
                             for i, part in enumerate(explain(failed)))]
         while lines and not lines[-1].strip():
             lines.pop()
@@ -373,6 +370,9 @@ class Tui:
         if "--3d" in argv:
             self.explore(argv)
             return
+        if name == "themes" and len(argv) > 1:
+            self.wear(argv[1])
+            return
         self.ran, self.tab, self.scroll = argv, QUERY, 0
         self.whole = self.helping = False
         self.outputs.pop((*argv, self.inner), None)         # typed again means run again
@@ -381,6 +381,14 @@ class Tui:
             kept = self.outputs         # it may have changed the data, but not its own output
             self.load()
             self.outputs = {k: v for k, v in kept.items() if k[:-1] == tuple(argv)}
+
+    def wear(self, name: str) -> None:
+        """Switch theme here and for later runs."""
+        command = self.group.commands["themes"]
+        with console.capture():
+            command.invoke(command.make_context("themes", [name]))
+        self.outputs.clear()            # drawn in the colours before
+        self.message = f"Theme: {theme.THEME}", False
 
     def explore(self, argv: list[str]) -> None:
         """The 3D view takes the whole screen and gives it back."""
@@ -410,7 +418,7 @@ class Tui:
 
     def cells(self, parts: list[tuple], ending: str = "") -> tuple[str, set[int]]:
         """Boxes side by side, each (text, colour, background, bold), and where the walls are."""
-        bar = paint("│", LINE)
+        bar = paint("│", hue.line)
         line, x, walls = bar, 1, set()
         for text, *look in parts:
             room = self.width - 1 - x
@@ -425,27 +433,28 @@ class Tui:
                 x += 1
         room = self.width - 1 - x
         ending = ending if cell_len(ending) <= room else ""
-        return line + paint(" " * (room - cell_len(ending)) + ending, LINE) + bar, walls
+        return line + paint(" " * (room - cell_len(ending)) + ending, hue.line) + bar, walls
 
     def across(self, ends: str, up: set[int], down: set[int]) -> str:
         """A line of the frame, joined to the walls above and below it."""
         middle = "".join("┼" if x in up and x in down else "┴" if x in up else
                          "┬" if x in down else "─" for x in range(1, self.width - 1))
-        return paint(ends[0] + middle + ends[1], LINE)
+        return paint(ends[0] + middle + ends[1], hue.line)
 
     def heading(self) -> list[str]:
         rows = (f" {self.total:,} ROW{'S' * (self.total != 1)}  "
                 f"{len(self.columns)} COLUMN{'S' * (len(self.columns) != 1)} ")
-        parts = [(f" DV//{clean(self.ds.path.name)} ", _ACCENT, None, True), (rows, PAPER)]
+        parts = [(f" DV//{clean(self.ds.path.name)} ", hue.accent, None, True), (rows, hue.paper)]
         condition = " AND ".join(c for c in (self.base, self.filter) if c)
         if condition:
-            parts.append((f" FILTER: {clean(condition)} ", on(_ACCENT), _ACCENT))
+            parts.append((f" FILTER: {clean(condition)} ", on(hue.accent), hue.accent))
         title, walls = self.cells(parts, "" if charset().name == "ascii" else "‹‹‹  ‹‹‹  ‹‹‹ ")
         tabs, x = [], 1
         for i, name in enumerate(TABS):
             label = f" {i + 1} {name.upper()} "
             here = i == self.tab
-            tabs.append((label, on(_ACCENT) if here else PAPER, _ACCENT if here else None, here))
+            tabs.append((label, on(hue.accent) if here else hue.paper,
+                         hue.accent if here else None, here))
             self.spots.append((self.above - 2, x, x + len(label), "tab", i))
             x += len(label) + 1
         choice, stops = self.cells(tabs)
@@ -470,7 +479,8 @@ class Tui:
         end = "═╛" if readout else "╛"
         lead = "".join("╧" if x in self.split else "═" for x in
                        range(1, self.width - cell_len(readout) - len(end)))
-        return paint("╘" + lead, LINE) + paint(readout, _ACCENT, None, True) + paint(end, LINE)
+        return (paint("╘" + lead, hue.line) + paint(readout, hue.accent, None, True)
+                + paint(end, hue.line))
 
     def footer(self) -> str:
         if self.prompt:
@@ -479,9 +489,9 @@ class Tui:
             room = max(1, self.width - len(label) - 2)
             start = max(0, p.at - room + 1)
             text = clean(p.text) + " "
-            return clip(paint(label, on(_ACCENT), _ACCENT, True) + " " + paint(
-                text[start:p.at], PAPER) + paint(text[p.at], NIGHT, PAPER)
-                + paint(text[p.at + 1:start + room], PAPER), self.width)
+            return clip(paint(label, on(hue.accent), hue.accent, True) + " " + paint(
+                text[start:p.at], hue.paper) + paint(text[p.at], hue.night, hue.paper)
+                + paint(text[p.at + 1:start + room], hue.paper), self.width)
         if self.message:
             return self.notice()
         keys = {TABLE: [("s", "sort"), ("/", "find"), ("=", "keep value"), ("c", "chart"),
@@ -496,12 +506,12 @@ class Tui:
         while keys and sum(len(k) + len(does) + 4 for k, does in keys + always) > self.width + 2:
             keys.pop()
         keys += always
-        return clip(" " + "   ".join(f"{paint(k, _ACCENT, None, True)} {paint(does, _GREY)}"
+        return clip(" " + "   ".join(f"{paint(k, hue.accent, None, True)} {paint(does, hue.grey)}"
                                      for k, does in keys), self.width)
 
     def notice(self) -> str:
         text, bad = self.message
-        return clip(paint(f" {clean(text)}", NAMED["red" if bad else "green"], None, True),
+        return clip(paint(f" {clean(text)}", hue.named["red" if bad else "green"], None, True),
                     self.width)
 
     def draw_table(self) -> list[str]:
@@ -539,33 +549,35 @@ class Tui:
         for i in view:
             kind = _KIND.get(self.columns[i].inferred_type, "text")
             head.append(paint(" " + fit(titles[i], wide[i], kind == "number") + " ",
-                              _KIND_COLOUR[kind], _BAR, i == self.col))
+                              hue.named[_KIND_COLOUR[kind]], hue.bar, i == self.col))
             self.spots.append((self.above, x, x + wide[i] + 2, "head", i))
             x += wide[i] + 2
         lines = ["".join(head)]
         for k, values in enumerate(shown):
             r = self.top + k
             here = r == self.row
-            line = [paint(f"{r + 1:,}".rjust(gutter - 1) + " ", PAPER if here else _GREY)]
+            line = [paint(f"{r + 1:,}".rjust(gutter - 1) + " ", hue.paper if here else hue.grey)]
             x = gutter
             for i in view:
                 kind = _KIND.get(self.columns[i].inferred_type, "text")
                 text = " " + fit(values[i], wide[i], kind == "number") + " "
                 if here and i == self.col:
-                    line.append(paint(text, on(_ACCENT), _ACCENT, True))
+                    line.append(paint(text, on(hue.accent), hue.accent, True))
                 else:
                     found = self.find and self.find.lower() in values[i].lower()
-                    fore = (GLOW if found else
-                            _GREY if rows[k][self.columns[i].name] is None else
-                            PAPER if here or kind == "text" else mix(_KIND_COLOUR[kind], PAPER, .4))
-                    line.append(paint(text, fore, _FOUND if found else _BAR if here else None))
+                    fore = (hue.glow if found else
+                            hue.grey if rows[k][self.columns[i].name] is None else
+                            hue.paper if here or kind == "text" else
+                            mix(hue.named[_KIND_COLOUR[kind]], hue.paper, .4))
+                    line.append(paint(text, fore,
+                                      hue.found if found else hue.bar if here else None))
                 self.spots.append((self.above + 1 + k, x, x + wide[i] + 2, "cell",
                                    r * len(titles) + i))
                 x += wide[i] + 2
             lines.append("".join(line))
         if not shown:
             lines += ["", paint("  No rows" + (" match the filter; x clears it."
-                                               if self.filter else "."), _GREY)]
+                                               if self.filter else "."), hue.grey)]
         return lines
 
     def draw_row(self) -> list[str]:
@@ -573,7 +585,7 @@ class Tui:
         row = self.at(self.row)
         label = min(30, max(cell_len(clean(c.name)) for c in self.columns))
         room = max(10, self.inner - label - 5)
-        lines = ["", paint(f"  Row {self.row + 1:,} of {self.total:,}", PAPER, None, True), ""]
+        lines = ["", paint(f"  Row {self.row + 1:,} of {self.total:,}", hue.paper, None, True), ""]
         for c in self.columns:
             value = row[c.name]
             name = fit(clean(c.name), label)
@@ -581,7 +593,7 @@ class Tui:
                 part = clean(part)
                 while True:
                     piece = set_cell_size(part, room).rstrip() if cell_len(part) > room else part
-                    lines.append(f"  {paint(name, _ACCENT)}  {paint(piece, PAPER)}")
+                    lines.append(f"  {paint(name, hue.accent)}  {paint(piece, hue.paper)}")
                     name, part = " " * label, part[len(piece):].lstrip()
                     if not part or not piece:
                         break
@@ -592,33 +604,34 @@ class Tui:
         for i, (name, *_) in enumerate(CHARTS):
             here = i == self.chart
             lead = charset().h * (_SIDE - len(name) - 5)
-            back = _ACCENT if here else None
-            side.append(paint(f" {lead} ", on(_ACCENT) if here else LINE, back)
-                        + paint(f"{name.upper()} ", on(_ACCENT) if here else PAPER, back, here))
+            back = hue.accent if here else None
+            side.append(paint(f" {lead} ", on(hue.accent) if here else hue.line, back)
+                        + paint(f"{name.upper()} ", on(hue.accent) if here else hue.paper,
+                                back, here))
             self.spots.append((self.above + i, 0, _SIDE - 2, "chart", i))
         side.append("")
         for i, f in enumerate(CHARTS[self.chart][2]):
             value = self.value(self.chart, i)
-            side.append("  " + paint(f"{f.name}: ", _GREY)
-                        + paint(clean(value) if value else "-", NAMED["yellow"]))
+            side.append("  " + paint(f"{f.name}: ", hue.grey)
+                        + paint(clean(value) if value else "-", hue.named["yellow"]))
             self.spots.append((self.above + len(side) - 1, 0, _SIDE - 2, "field", i))
         room = self.inner - _SIDE
         argv = self.chart_command()
         if argv is None:
             needs = " and ".join(f"a {f.kind} column" for i, f in enumerate(CHARTS[self.chart][2])
                                  if not f.optional and self.value(self.chart, i) is None)
-            lines = ["", paint(f"  This chart needs {needs}, and the file has none.", _GREY)]
+            lines = ["", paint(f"  This chart needs {needs}, and the file has none.", hue.grey)]
         elif "--3d" in argv:
-            lines = ["", paint("  Press enter to open the 3D graph; q comes back here.", PAPER)]
+            lines = ["", paint("  Press enter to open the 3D graph; q comes back here.", hue.paper)]
         else:
             around = _FRAMED.get(argv[0])
             extra = ("--height", str(max(8, self.body - around))) if around else ()
             lines = self.output(argv, room, extra)
         if argv:
             typed = shlex.join(["dv", str(self.ds.path), *argv])
-            lines = [paint(f"  {clean(typed)}", _GREY), *lines]
+            lines = [paint(f"  {clean(typed)}", hue.grey), *lines]
         lines = self.scrolled(lines)
-        edge = paint("│", LINE) + " "
+        edge = paint("│", hue.line) + " "
         return [clip(side[i] if i < len(side) else "", _SIDE - 2) + edge
                 + (lines[i] if i < len(lines) else "") for i in range(self.body)]
 
@@ -631,24 +644,24 @@ class Tui:
         head = self.heading()
         outside, rows = len(self.spots), []
         if self.helping:
-            rows += self.scrolled([paint(x, PAPER) if x.startswith("    ") else
-                                   paint(x, _ACCENT, None, True) for x in HELP.split("\n")])
+            rows += self.scrolled([paint(x, hue.paper) if x.startswith("    ") else
+                                   paint(x, hue.accent, None, True) for x in HELP.split("\n")])
         elif self.tab == TABLE:
             rows += self.scrolled(self.draw_row()) if self.whole else self.draw_table()
         elif self.tab == CHART:
             rows += self.draw_chart()
         elif self.tab == QUERY and self.ran is None:
             rows += ["", paint("  Press : and type SQL, with the file as `data`, "
-                               "or any dv command.", PAPER), "",
-                     paint("    select * from data limit 20", _GREY),
-                     paint("    hist amount --bins 20", _GREY)]
+                               "or any dv command.", hue.paper), "",
+                     paint("    select * from data limit 20", hue.grey),
+                     paint("    hist amount --bins 20", hue.grey)]
         else:
             argv = self.ran if self.tab == QUERY else [TABS[self.tab].lower()]
             rows += self.scrolled(self.output(argv, self.inner))
         # What was drawn inside sits one column in, behind the frame.
         self.spots[outside:] = [(y, a + 1, b + 1, what, n)
                                 for y, a, b, what, n in self.spots[outside:]]
-        wall = paint("│", LINE)
+        wall = paint("│", hue.line)
         rows = rows[:self.body] + [""] * (self.body - len(rows))
         rows = [*head, *(wall + clip(r, self.inner) + wall for r in rows)][:self.height - 2]
         rows.append(self.notice() if self.prompt and self.message else self.status())
@@ -734,6 +747,9 @@ class Tui:
         elif key == "x":
             if self.filter:
                 self.refilter("")
+        elif key == "t":
+            names = list(THEMES)
+            self.wear(names[(names.index(theme.THEME) + 1) % len(names)])
         elif key == "r":
             at = self.row
             self.refilter(self.filter)
