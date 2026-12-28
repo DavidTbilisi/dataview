@@ -293,21 +293,18 @@ dv examples/expenses.csv alias money
 
 Generated with `--unicode`; the default output uses plain ASCII.
 
-![schema](docs/screenshots/schema.svg)
 ![summary](docs/screenshots/summary.svg)
-![head](docs/screenshots/head.svg)
-![query](docs/screenshots/query.svg)
-![group-by](docs/screenshots/groupby.svg)
+![schema](docs/screenshots/schema.svg)
 ![bar](docs/screenshots/bar.svg)
 ![hist](docs/screenshots/hist.svg)
+![heatmap](docs/screenshots/heatmap.svg)
 ![gantt](docs/screenshots/gantt.svg)
-![timeline](docs/screenshots/timeline.svg)
 ![weekmap](docs/screenshots/weekmap.svg)
-![money-summary](docs/screenshots/money_summary.svg)
-![expenses-by](docs/screenshots/expenses_by.svg)
+![money-report](docs/screenshots/money_report.svg)
 ![income-expense](docs/screenshots/income_expense.svg)
-![burn-rate](docs/screenshots/burn_rate.svg)
-![subscriptions](docs/screenshots/subscriptions.svg)
+![sessions](docs/screenshots/sessions.svg)
+
+Every other command is in the [gallery](docs/gallery.md).
 
 ## Working on large files
 

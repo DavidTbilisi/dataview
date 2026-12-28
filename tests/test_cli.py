@@ -148,6 +148,14 @@ def test_every_command_is_covered():
     )
 
 
+def test_every_command_has_a_screenshot():
+    """Fails for a new command until scripts/gen_screenshots.py is run."""
+    gallery = Path("docs/gallery.md").read_text()
+    shown = re.findall(r"!\[([\w-]+)\]\((.+?)\)", gallery)
+    assert {name for name, _ in shown} == {name for name, _, _ in CASES} - {"alias"}
+    assert all((Path("docs") / svg).exists() for _, svg in shown)
+
+
 @pytest.mark.parametrize("cmd,ext", [("export-md", "md"), ("export-html", "html")])
 def test_export_writes_file(tmp_path, cmd, ext):
     out = tmp_path / f"report.{ext}"
