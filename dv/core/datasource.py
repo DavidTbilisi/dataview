@@ -13,6 +13,8 @@ class DataSource:
     # A global --where, applied while `data` is being loaded so that every
     # command sees the filtered rows without knowing about the flag.
     where: str | None = None
+    # The decimal mark in a CSV's numbers, when it is not the dot DuckDB expects.
+    decimal: str | None = None
     # Every file the input expands to. A glob or several paths on the command
     # line read as one table; `path` stays what the user typed, so messages and
     # report titles can still name the input.
