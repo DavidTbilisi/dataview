@@ -48,10 +48,11 @@ def render_histogram(
         line = Text("  ")
         line.append(label.ljust(label_width), style="dim")
         line.append("  ")
-        line.append_text(_bar_text(count, max_count, bar_width))
-        filled = int(count / max_count * bar_width)
-        line.append(" " * (bar_width - filled + 1))
-        line.append(count_str, style="bold" if count == max(bucket_counts) else "default")
+        drawn = _bar_text(count, max_count, bar_width)
+        line.append_text(drawn)
+        line.append(" " * (bar_width - len(drawn) + 2))
+        line.append(count_str.rjust(count_width),
+                    style="bold" if count == max_count else "default")
         console.print(line)
 
     console.print()

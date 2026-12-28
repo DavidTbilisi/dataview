@@ -224,9 +224,9 @@ class Money:
         rows = self.query(f"SELECT max({ident(self.date)}) AS mx FROM data")
         return str(rows[0]["mx"])[:7]
 
-    def date_range(self) -> tuple[str, str] | None:
+    def date_range(self, where: str = "true") -> tuple[str, str] | None:
         rows = self.query(f"SELECT min({ident(self.date)}) AS mn, "
-                          f"max({ident(self.date)}) AS mx FROM data")
+                          f"max({ident(self.date)}) AS mx FROM data WHERE {where}")
         mn, mx = rows[0]["mn"], rows[0]["mx"]
         return (fmt_date(mn), fmt_date(mx)) if mn else None
 
@@ -466,7 +466,7 @@ def money_report(
     render_money_report(
         income, expense,
         [(str(r[category_col]), float(r["total"])) for r in cats],
-        m.date_range(), largest_rows,
+        m.date_range(in_month if month else "true"), largest_rows,
         _load_budget(budget_file) if budget_file else None,
         month_label=month,
     )
@@ -555,7 +555,9 @@ def note_analysis(
         SELECT {ident(note_col)}       AS merchant,
                COUNT(*)                AS count,
                SUM({ident(amount_col)}) AS total,
-               AVG({ident(amount_col)}) AS avg
+               AVG({ident(amount_col)}) AS avg,
+               -- Computed before LIMIT, so it covers the merchants not shown.
+               SUM(SUM({ident(amount_col)})) OVER () AS grand_total
         FROM data
         WHERE {ident(amount_col)} IS NOT NULL{m.expense_and}
         GROUP BY {ident(note_col)}
@@ -564,7 +566,8 @@ def note_analysis(
     """)
     render_note_analysis([{"merchant": r["merchant"], "count": r["count"],
                            "total": float(r["total"] or 0), "avg": float(r["avg"] or 0)}
-                          for r in rows])
+                          for r in rows],
+                         grand_total=float(rows[0]["grand_total"] or 0) if rows else 0.0)
 
 
 @app.command()

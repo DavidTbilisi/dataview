@@ -48,11 +48,10 @@ def render_bar(
         line = Text("  ")
         line.append(str(label).ljust(label_width), style="default")
         line.append("  ")
-        line.append_text(_bar_text(float(value), float(max_val), bar_width))
-        # pad to align values
-        filled = int(float(value) / float(max_val) * bar_width)
-        line.append(" " * (bar_width - filled + 1))
-        line.append(val_str, style="dim")
+        drawn = _bar_text(float(value), float(max_val), bar_width)
+        line.append_text(drawn)
+        line.append(" " * (bar_width - len(drawn) + 2))
+        line.append(val_str.rjust(val_width), style="dim")
         console.print(line)
 
     console.print()

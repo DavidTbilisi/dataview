@@ -75,15 +75,18 @@ def render_box(
 
     def place(p: int, label: str) -> None:
         start = max(0, min(p - len(label) // 2, width - len(label)))
+        # Skip a label that would touch one already there; all five are listed above.
+        if "".join(label_chars[max(0, start - 1):start + len(label) + 1]).strip():
+            return
         for i, ch in enumerate(label):
             if start + i < width:
                 label_chars[start + i] = ch
 
     place(p_min, fmt(mn))
-    place(p_q1,  fmt(q1))
-    place(p_med, fmt(med))
-    place(p_q3,  fmt(q3))
     place(p_max, fmt(mx))
+    place(p_med, fmt(med))
+    place(p_q1,  fmt(q1))
+    place(p_q3,  fmt(q3))
 
     console.print(Text("  " + "".join(label_chars), style="dim"))
     console.print()

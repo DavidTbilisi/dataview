@@ -518,3 +518,49 @@ def test_unsigned_file_without_a_type_column_is_all_spending():
     result = runner.invoke(app, [EXPENSES, "money-summary"], catch_exceptions=False)
     assert "negative amounts" not in result.stderr
     assert re.search(r"expenses\s+6,700\.50", ANSI_RE.sub("", result.stdout))
+
+
+# ── Layout and labels ─────────────────────────────────────────────────────────
+
+def test_weekmap_values_sit_under_their_weekday(tmp_path):
+    src = tmp_path / "d.csv"
+    src.write_text("date,v\n2026-06-07,5\n")      # a Sunday
+    lines = run([str(src), "weekmap", "--date", "date", "--value", "v"]).output.splitlines()
+    header = next(line for line in lines if "Mon" in line)
+    row = next(line for line in lines if "W23" in line)
+    assert row.rstrip()[-1] != "."
+    assert header.index("Sun") <= len(row.rstrip()) - 1 < header.index("Sun") + 3
+
+
+def test_time_summary_months_are_chronological(tmp_path):
+    out = run([EXPENSES, "time-summary", "--date", "date"]).output
+    assert out.index("Jan ") < out.index("Feb ") < out.index("Apr ")
+    src = tmp_path / "d.csv"
+    src.write_text("date\n2026-01-05\n2025-12-05\n")
+    out = run([str(src), "time-summary", "--date", "date"]).output
+    assert out.index("Dec 2025") < out.index("Jan 2026")
+
+
+def test_note_analysis_total_covers_merchants_not_shown():
+    for argv in (["note-analysis"], ["note-analysis", "--limit", "2"]):
+        assert "Grand total: 2,281.97" in run([MONEY, *argv]).output
+
+
+def test_money_report_period_is_the_month_asked_for():
+    out = run([MONEY, "money-report", "--month", "2026-06"]).output
+    assert "2026-06-01 -> 2026-06-30" in out
+
+
+def test_box_and_rolling_labels_are_whole():
+    out = run([EXPENSES, "box", "amount"]).output
+    assert "2550" not in out
+    assert "trend" in run([EXPENSES, "rolling", "--date", "date", "--value", "amount"]).output
+
+
+@pytest.mark.parametrize("flag", ["--ascii", "--unicode"])
+def test_bar_values_line_up(tmp_path, flag):
+    src = tmp_path / "d.csv"
+    src.write_text("k,v\na,1000.5\nb,7.25\nc,-5\n")
+    out = run([flag, str(src), "bar", "k", "--sum", "v"]).output
+    rows = [line for line in out.splitlines() if line.startswith(("  a ", "  b ", "  c "))]
+    assert len({len(r) for r in rows}) == 1 and rows[2].endswith("-5.00"), out

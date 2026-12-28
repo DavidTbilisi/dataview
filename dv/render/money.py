@@ -498,6 +498,7 @@ def render_spend_by_weekday(
 
 def render_note_analysis(
     items: list[dict],
+    grand_total: float,
     title: str = "MERCHANT ANALYSIS",
 ) -> None:
     """Group by note/merchant: count, total, avg."""
@@ -517,7 +518,6 @@ def render_note_analysis(
     t.add_column("total",    justify="right")
     t.add_column("avg",      justify="right", style="cyan")
 
-    grand_total = sum(float(r.get("total") or 0) for r in items)
     for r in items:
         t.add_row(
             str(r.get("merchant", "")),

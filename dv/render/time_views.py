@@ -1,3 +1,4 @@
+from collections import Counter
 from datetime import date, datetime, timedelta
 
 from rich.text import Text
@@ -58,14 +59,11 @@ def render_time_summary(
     console.print()
 
     # By month
-    month_counts: dict[str, int] = {}
-    for d in dates:
-        key = f"{d.year}-{_MONTH_ABBR[d.month - 1]}"
-        month_counts[key] = month_counts.get(key, 0) + 1
-    month_items = sorted(month_counts.items())
-    if month_items:
-        subsection("by month")
-        render_bar([(label.split("-")[1], cnt) for label, cnt in month_items], width=40)
+    month_counts = Counter((d.year, d.month) for d in dates)
+    multi_year = min_d.year != max_d.year
+    subsection("by month")
+    render_bar([(_MONTH_ABBR[m - 1] + (f" {y}" if multi_year else ""), n)
+                for (y, m), n in sorted(month_counts.items())], width=40)
 
     # By weekday
     wd_counts = [0] * 7
@@ -250,7 +248,7 @@ def render_weekmap(
 
     hdr = Text("  " + " " * 11)
     for dn in _WEEKDAY_NAMES:
-        hdr.append(f"  {dn}", style="bold dim")
+        hdr.append(f" {dn}", style="bold dim")     # as wide as a cell below
     console.print(hdr)
     console.print()
 
@@ -302,7 +300,7 @@ def render_rolling(
     t.add_column("period",          style="dim")
     t.add_column("value",           justify="right")
     t.add_column(f"avg({window})",  justify="right", style="cyan")
-    t.add_column("trend",           justify="center", style="dim", width=2)
+    t.add_column("trend",           justify="center", style="dim")
 
     for i, (label, v) in enumerate(items):
         ra = rolling[i]
