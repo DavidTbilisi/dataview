@@ -163,7 +163,8 @@ def test_command_runs(argv):
 def test_every_command_is_covered():
     """Every command registered on the app has a smoke-test case."""
     registered = {c.name or c.callback.__name__ for c in app.registered_commands}
-    covered = {name for name, _, _ in CASES} | {"export-md", "export-html"}  # covered below
+    covered = {name for name, _, _ in CASES} | {"export-md", "export-html",  # covered below
+                                                "tui"}      # in test_tui.py
     assert registered == covered, (
         f"untested commands: {sorted(registered - covered)}; "
         f"stale cases: {sorted(covered - registered)}"
@@ -174,7 +175,7 @@ def test_every_command_has_a_screenshot():
     """Fails for a new command until scripts/gen_screenshots.py is run."""
     gallery = Path("docs/gallery.md").read_text()
     shown = re.findall(r"!\[([\w-]+)\]\((.+?)\)", gallery)
-    assert {name for name, _ in shown} == {name for name, _, _ in CASES} - {"alias"}
+    assert {name for name, _ in shown} == {name for name, _, _ in CASES} - {"alias"} | {"tui"}
     assert all((Path("docs") / svg).exists() for _, svg in shown)
 
 

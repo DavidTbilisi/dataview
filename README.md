@@ -151,6 +151,25 @@ readers that cannot handle the block characters.
 Set `DV_TRACEBACK=1` to see the full Python traceback instead of a one-line
 error message.
 
+## The interactive screen
+
+```bash
+dv examples/expenses.csv tui
+```
+
+A table to move around in, plus the summary, the schema, charts and queries, on
+one screen. `?` lists the keys; the main ones:
+
+- arrows move, `s` sorts, `/` finds, `enter` shows a whole row, `=` keeps only rows
+  with this value
+- `c` charts the column under the cursor; on the Chart tab the arrows change the
+  chart and its columns, and the matching `dv` command is shown above it
+- `f` filters every tab with a SQL condition, `x` clears it
+- `:` runs SQL or any `dv` command
+- the mouse selects, sorts and scrolls; `q` quits
+
+Nothing you do to the rows here changes the file. `r` reads it again.
+
 ## Quick start
 
 ```bash
@@ -440,7 +459,7 @@ dv/
   main.py           CLI commands (Typer)
   core/             Detection, query, schema, stats, config
   render/           Terminal tables and chart renderers
-  tui/              Reserved for later interactive mode
+  tui/              The interactive screen
 examples/           Sample datasets
 tests/              Unit tests
 ```

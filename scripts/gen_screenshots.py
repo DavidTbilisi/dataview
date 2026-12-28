@@ -13,6 +13,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from rich.console import Console
+from rich.text import Text
 
 from dv.render import theme
 
@@ -21,6 +22,8 @@ from dv.render import theme
 theme.console = Console(record=True, width=100, file=io.StringIO(),
                         force_terminal=True, color_system="truecolor", theme=theme._THEME)
 
+import dv.app
+from dv.tui.app import Tui
 from tests.test_cli import CASES, app
 
 OUT = Path("docs/screenshots")
@@ -29,6 +32,16 @@ HEADINGS = {
     "inspect": "Inspect", "aggregate": "Group and rank", "charts": "Charts",
     "timeseries": "Time", "money": "Money", "exports": "Compare",
 }
+
+
+def screen() -> list[str]:
+    """The tui on its chart tab, as a terminal of this size would show it."""
+    app(["examples/expenses.csv", "bar", "category"], standalone_mode=False)
+    theme.console.export_text()         # that was only to load the file; drop its drawing
+    tui = Tui(dv.app.ds(), None)
+    tui.width, tui.height = 100, 26
+    tui.handle("4")
+    return tui.draw()
 
 
 def main() -> None:
@@ -54,6 +67,11 @@ def main() -> None:
         page += ["", f"### {name}", "", "```bash", command, "```", "",
                  f"![{name}](screenshots/{svg.name})"]
         print(f"  saved {svg}")
+    theme.console.print(Text("\n").join(map(Text.from_ansi, screen())))
+    theme.console.save_svg(str(OUT / "tui.svg"), title="dv tui")
+    page[2:2] = ["", "## The interactive screen", "", "### tui", "", "```bash",
+                 "dv examples/expenses.csv tui", "```", "", "![tui](screenshots/tui.svg)"]
+    print(f"  saved {OUT / 'tui.svg'}")
     Path("docs/gallery.md").write_text("\n".join(page) + "\n")
 
 

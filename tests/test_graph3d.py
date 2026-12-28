@@ -11,7 +11,8 @@ from math import dist
 import pytest
 
 from dv.render.graph import groups
-from dv.render.graph3d import Scene, View, _under, cells, events, frame, painted, place, turned
+from dv.render.graph3d import Scene, View, _under, cells, frame, painted, place, turned
+from dv.render.screen import events
 from dv.render.theme import set_charset
 
 CLUSTERS = [(f"{g}{i}", f"{g}{j}") for g in "ab" for i in range(5) for j in range(i)]
@@ -106,6 +107,10 @@ def test_events():
         [("press", 4, 6), ("drag", 5, 6), ("release", 5, 6), ("in", 0, 0), ("out", 0, 0)], b"")
     # A report cut in half by the read is finished by the next one.
     assert events(b"q\x1b[<0;5") == (["q"], b"\x1b[<0;5")
+    assert events("é日".encode()) == (["é", "日"], b"")
+    assert events("é日".encode()[:-1]) == (["é"], "日".encode()[:-1])
+    assert events(b"\x1b[5~\x1b[1;2C\x1b[H\x1b[99~\x7f") == (
+        ["pageup", "shift-right", "home", "\x7f"], b"")
 
 
 # The child replaces itself at once, so the threads pytest holds cannot deadlock it.

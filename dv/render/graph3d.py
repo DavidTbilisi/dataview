@@ -7,12 +7,9 @@ the view moves and takes keys and the mouse; otherwise - piped, recorded, or on
 Windows - one still frame is printed.
 """
 
-import os
-import re
-import select
 import time
 from collections import defaultdict
-from contextlib import contextmanager, suppress
+from contextlib import suppress
 from dataclasses import dataclass, field
 from functools import lru_cache
 from math import cos, exp, pi, sin, sqrt
@@ -26,6 +23,7 @@ from dv.core.graph import Graph
 from dv.render.colour import NIGHT, PAPER, RGB, SERIES, mix, on, style
 from dv.render.common import section
 from dv.render.graph import emit_graph, graph_summary, groups, short_name
+from dv.render.screen import Screen, events, keyboard
 from dv.render.theme import charset, console
 
 Point = tuple[float, float, float]
@@ -39,9 +37,6 @@ _CHOSEN: RGB = (255, 214, 90)
 _LIGHT = (-0.45, 0.6, 0.66)
 # Bit of each dot in a braille cell, by row then column.
 _DOTS = ((0x01, 0x08), (0x02, 0x10), (0x04, 0x20), (0x40, 0x80))
-_INPUT = re.compile(rb"\x1b\[<(\d+);(\d+);(\d+)([Mm])|\x1b[\[O]([ABCDZ])|(.)", re.DOTALL)
-_UNFINISHED = re.compile(rb"\x1b(\[(<[\d;]*)?|O)?$")
-_NAMES = {b"A": "up", b"B": "down", b"C": "right", b"D": "left", b"Z": "back"}
 
 
 def place(nodes: list[str], links: list[tuple[str, str]]) -> dict[str, Point]:
@@ -360,48 +355,6 @@ def painted(drawn: dict[tuple[int, int], Cell], width: int, height: int) -> list
     return rows
 
 
-@contextmanager
-def _keyboard():
-    """Yield a function giving the input that arrives within a time, or None without a terminal.
-
-    Reads the terminal itself rather than stdin, which may be carrying the data.
-    """
-    try:
-        import termios
-        import tty
-        fd = os.open("/dev/tty", os.O_RDONLY)
-    except (ImportError, OSError):
-        yield None
-        return
-    try:
-        before = termios.tcgetattr(fd)
-        tty.setcbreak(fd)
-        try:
-            yield lambda wait: os.read(fd, 4096) if select.select([fd], [], [], wait)[0] else b""
-        finally:
-            termios.tcsetattr(fd, termios.TCSAFLUSH, before)
-    finally:
-        os.close(fd)
-
-
-def events(data: bytes) -> tuple[list[str | tuple[str, int, int]], bytes]:
-    """Split raw input into keys and mouse actions, and what is left of an unfinished one."""
-    cut = _UNFINISHED.search(data)
-    rest = data[cut.start():] if cut else b""
-    out: list[str | tuple[str, int, int]] = []
-    for m in _INPUT.finditer(data[:len(data) - len(rest)]):
-        button, x, y, ending, arrow, key = m.groups()
-        if button:
-            b, at = int(button), (int(x) - 1, int(y) - 1)
-            if b & 64:
-                out.append(("in" if b & 1 == 0 else "out", *at))
-            elif b & 3 == 0:                        # left button only
-                out.append(("drag" if b & 32 else "press" if ending == b"M" else "release", *at))
-        else:
-            out.append(_NAMES[arrow] if arrow else chr(key[0]))
-    return out, rest
-
-
 def _banner(drawn: dict[tuple[int, int], Cell], row: int, col: int, width: int,
             parts: list[tuple[str, RGB, bool]]) -> None:
     """Write text over the picture, cut at the edge."""
@@ -426,12 +379,8 @@ def _explore(scene: Scene, title: str, focus: str | None, read) -> None:
     aim = View(chosen=focus)                        # where the view is easing towards
     spinning, held, moved, pending = True, None, False, b""
     where: dict[str, tuple[float, float, float]] = {}
-    shown: list[str] = []
     began = before = time.monotonic()
-    out = console.file
-    # Alternate screen, no cursor, mouse reports.
-    out.write("\x1b[?1049h\x1b[?25l\x1b[?1002h\x1b[?1006h\x1b[2J")
-    size = None
+    screen = Screen()
     try:
         while True:
             now = time.monotonic()
@@ -443,9 +392,7 @@ def _explore(scene: Scene, title: str, focus: str | None, read) -> None:
             view.pitch += (aim.pitch - view.pitch) * ease
             view.zoom += (aim.zoom - view.zoom) * ease
             view.chosen, view.labels, view.clock = aim.chosen, aim.labels, now - began
-            if console.size != size:
-                size, shown = console.size, []
-            width, height = size
+            width, height = screen.measure()
             drawn, where = cells(scene, width, height, view, backdrop=True)
             _banner(drawn, 0, 1, width, [
                 (title, PAPER, True),
@@ -466,14 +413,7 @@ def _explore(scene: Scene, title: str, focus: str | None, read) -> None:
             _banner(drawn, height - 1, 1, width,
                     [part for key, does in tips
                      for part in ((key, SERIES[0], True), (f" {does}   ", grey, False))])
-            rows = painted(drawn, width, height)
-            changed = [f"\x1b[{i + 1}H{row}" for i, row in enumerate(rows)
-                       if i >= len(shown) or shown[i] != row]
-            shown = rows
-            # Shown all at once by terminals that can, so nothing tears.
-            out.write("\x1b[?2026h" + "".join(changed) + "\x1b[?2026l")
-            out.flush()
-
+            screen.show(painted(drawn, width, height))
             found, pending = events(pending + read(max(0.0, _FRAME - time.monotonic() + now)))
             for event in found:
                 if isinstance(event, tuple):
@@ -516,8 +456,7 @@ def _explore(scene: Scene, title: str, focus: str | None, read) -> None:
             aim.zoom = max(0.3, min(6.0, aim.zoom))
             aim.pitch = max(-pi / 2, min(pi / 2, aim.pitch))
     finally:
-        out.write("\x1b[?1006l\x1b[?1002l\x1b[0m\x1b[?25h\x1b[?1049l")
-        out.flush()
+        screen.close()
 
 
 def _under(where: dict[str, tuple[float, float, float]], x: int, y: int) -> str | None:
@@ -534,7 +473,7 @@ def render_graph3d(graph: Graph, title: str) -> None:
     scene = Scene(place(graph.nodes, links), links)
     # The file itself, not console.is_terminal: FORCE_COLOR makes that true in a pipe.
     if console.file.isatty() and not console.is_dumb_terminal:
-        with _keyboard() as read:
+        with keyboard() as read:
             if read:
                 with suppress(KeyboardInterrupt):       # Ctrl-C also closes the view
                     _explore(scene, title, graph.focus, read)

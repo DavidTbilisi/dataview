@@ -16,6 +16,7 @@ from dv.commands import (  # noqa: F401  (imported for command registration)
     inspect,
     money,
     timeseries,
+    tui,
 )
 from dv.core.errors import DvError
 from dv.core.stdin import STDIN_ARG
