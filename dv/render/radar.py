@@ -7,6 +7,7 @@ from rich.markup import escape
 from rich.text import Text
 
 from dv.core.errors import DvError
+from dv.render.colour import NAMED, NIGHT, PAPER, RGB, mix, style
 from dv.render.common import fmt_num, section, simple_table
 from dv.render.graph import short_name
 from dv.render.graph3d import _DOTS
@@ -24,6 +25,15 @@ def corner(axis: int, axes: int, share: float, width: int, height: int) -> tuple
     return width + radius * sin(angle), height * 2 - radius * cos(angle)
 
 
+def _inside(shape: list[tuple[float, float]], x: float, y: float) -> bool:
+    """Whether a point is within a closed shape: a line from it crosses an odd number of sides."""
+    odd = False
+    for (x0, y0), (x1, y1) in zip(shape, [*shape[1:], shape[0]], strict=True):
+        if (y0 > y) != (y1 > y) and x < x0 + (y - y0) / (y1 - y0) * (x1 - x0):
+            odd = not odd
+    return odd
+
+
 def draw(shapes: list[Shape], ends: list[float], labels: list[str], width: int,
          height: int) -> list[Text]:
     """The web, its axis labels, and every shape, its corners marked by its letter."""
@@ -32,13 +42,15 @@ def draw(shapes: list[Shape], ends: list[float], labels: list[str], width: int,
     dots: dict[tuple[int, int], int] = {}
     cells: dict[tuple[int, int], tuple[str, str]] = {}
 
-    def line(start: tuple[float, float], end: tuple[float, float], ch: str, style: str) -> None:
+    fill: dict[tuple[int, int], RGB] = {}
+
+    def line(start: tuple[float, float], end: tuple[float, float], ch: str, how: str) -> None:
         steps = max(1, int(max(abs(end[0] - start[0]), abs(end[1] - start[1]))))
         for i in range(steps + 1):
             x, y = (int(a + (b - a) * i / steps) for a, b in zip(start, end, strict=True))
             cell = y // 4, x // 2
             dots[cell] = dots.get(cell, 0) | _DOTS[y % 4][x % 2]
-            cells[cell] = (chr(0x2800 + dots[cell]) if fine else ch), style
+            cells[cell] = (chr(0x2800 + dots[cell]) if fine else ch), how
 
     def spot(axis: int, share: float) -> tuple[float, float]:
         return corner(axis % n, n, share, width, height)
@@ -49,13 +61,18 @@ def draw(shapes: list[Shape], ends: list[float], labels: list[str], width: int,
             line(spot(i, ring), spot(i + 1, ring), ".", "dim")
     marks = []
     for k, (_, values) in enumerate(shapes):
-        letter, style = ascii_lowercase[k], _COLOURS[k % len(_COLOURS)]
+        letter, colour = ascii_lowercase[k], _COLOURS[k % len(_COLOURS)]
         at = [spot(i, (v or 0) / end) for i, (v, end) in enumerate(zip(values, ends, strict=True))]
         for i in range(n):
-            line(at[i], at[(i + 1) % n], letter, style)
-        marks += [((int(y // 4), int(x // 2)), letter.upper(), f"bold {style}") for x, y in at]
-    for cell, letter, style in marks:
-        cells[cell] = letter, style
+            line(at[i], at[(i + 1) % n], letter, colour)
+        marks += [((int(y // 4), int(x // 2)), letter.upper(), f"bold {colour}") for x, y in at]
+        if fine:
+            for r in range(height):             # tint what the shape covers
+                for c in range(width):
+                    if _inside(at, c * 2 + 1, r * 4 + 2):
+                        fill[r, c] = mix(fill.get((r, c), NIGHT), NAMED[colour], 0.28)
+    for cell, letter, how in marks:
+        cells[cell] = letter, how
 
     for i, text in enumerate(labels):
         x, y = spot(i, 1)
@@ -74,10 +91,16 @@ def draw(shapes: list[Shape], ends: list[float], labels: list[str], width: int,
     for r in range(height):
         out = Text("  ")
         for c in range(width):
-            out.append(*cells.get((r, c), (" ", "")))
-        out.rstrip()
+            ch, how = cells.get((r, c), (" ", ""))
+            if (r, c) in fill:
+                fore = NAMED.get(how.removeprefix("bold "), PAPER if how == "bold" else (120,) * 3)
+                out.append(ch, style(fore, fill[r, c], "bold" in how))
+            else:
+                out.append(ch, how)
+        if not fill:
+            out.rstrip()
         lines.append(out)
-    while not lines[-1]:            # an odd number of axes ends above the last row
+    while not lines[-1].plain.strip():            # an odd number of axes ends above the last row
         lines.pop()
     return lines
 

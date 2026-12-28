@@ -14,11 +14,14 @@ from pathlib import Path
 
 import duckdb
 import pytest
+from rich.cells import cell_len
+from rich.color import ColorSystem
 from typer.testing import CliRunner
 
 import dv.main  # noqa: F401  (registers all commands on the shared app)
 from dv.app import app
 from dv.core.errors import DvError
+from dv.render.theme import console
 
 runner = CliRunner()
 
@@ -571,7 +574,7 @@ def test_note_analysis_total_covers_merchants_not_shown():
 
 def test_money_report_period_is_the_month_asked_for():
     out = run([MONEY, "money-report", "--month", "2026-06"]).output
-    assert "2026-06-01 -> 2026-06-30" in out
+    assert "2026-06-01 → 2026-06-30" in out
 
 
 def test_box_and_rolling_labels_are_whole():
@@ -587,3 +590,15 @@ def test_bar_values_line_up(tmp_path, flag):
     out = run([flag, str(src), "bar", "k", "--sum", "v"]).output
     rows = [line for line in out.splitlines() if line.startswith(("  a ", "  b ", "  c "))]
     assert len({len(r) for r in rows}) == 1 and rows[2].endswith("-5.00"), out
+
+
+@pytest.mark.parametrize("name,path,args", CASES, ids=[c[0] for c in CASES])
+def test_full_colour_fits_the_terminal(name, path, args, tmp_path, monkeypatch):
+    """Piped output has no colour, so the coloured drawing needs a run of its own."""
+    monkeypatch.setattr(console, "_color_system", ColorSystem.TRUECOLOR)
+    monkeypatch.setattr(console, "_width", 80)
+    args = [str(tmp_path / "out") if name.startswith("export") else a for a in args]
+    out = runner.invoke(app, [path, *args], color=True, catch_exceptions=False).output
+    plain = re.sub(r"\x1b\[[\d;]*m", "", out)
+    assert name.startswith("export") or "\x1b[" in out
+    assert max(map(cell_len, plain.splitlines())) <= 80

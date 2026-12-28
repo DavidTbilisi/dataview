@@ -3,7 +3,7 @@ from datetime import date
 
 from rich.text import Text
 
-from dv.render.common import section
+from dv.render.common import heat, heat_legend, section
 from dv.render.json_out import emit, json_mode
 from dv.render.theme import console
 
@@ -25,14 +25,9 @@ def _to_date(d) -> date | None:
         return None
 
 
-def _sym(v: float, low: float, med: float, high: float) -> str:
-    if v <= 0:
-        return "."
-    if v < low:
-        return "+"
-    if v < med:
-        return "*"
-    return "#"
+def _share(v: float, low: float, med: float, high: float) -> float:
+    """Which quarter of the days with anything this one is in, as a share."""
+    return 0 if v <= 0 else 0.2 if v < low else 0.45 if v < med else 0.7 if v < high else 1
 
 
 def render_calendar(
@@ -78,16 +73,16 @@ def render_calendar(
             m, y = 1, y + 1
 
     # Build grid: grid[weekday] = [cell_str_per_month]
-    grid: list[list[str]] = []
+    grid: list[list[Text]] = []
     for wd in range(7):
-        row_cells: list[str] = []
+        row_cells: list[Text] = []
         for year, month in months:
             days_in = _cal.monthrange(year, month)[1]
-            cell = ""
+            cell = Text()
             for day in range(1, days_in + 1):
                 d = date(year, month, day)
                 if d.weekday() == wd:
-                    cell += _sym(date_vals.get(d, 0.0), low, med, high)
+                    cell.append_text(heat(_share(date_vals.get(d, 0.0), low, med, high)))
             row_cells.append(cell)
         grid.append(row_cells)
 
@@ -107,9 +102,10 @@ def render_calendar(
     for wd, row_cells in enumerate(grid):
         line = Text(_WEEKDAY_NAMES[wd] + sep)
         for cell in row_cells:
-            line.append(cell.ljust(col_w))
+            line.append_text(cell)
+            line.append(" " * (col_w - len(cell)))
         console.print(line)
 
     console.print()
-    console.print(Text("  Legend: . none   + low   * medium   # high", style="dim"))
+    console.print(heat_legend())
     console.print()

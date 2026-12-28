@@ -1,3 +1,6 @@
+from rich.text import Text
+
+from dv.render.colour import PAPER, SERIES, mix, style
 from dv.render.json_out import emit, json_mode
 from dv.render.theme import charset, console
 
@@ -28,13 +31,17 @@ def render_tree(rows: list[dict], path_cols: list[str], root_label: str = "Root"
 
     branch, last, pipe, blank = _guides()
 
-    def walk(node: dict, prefix: str) -> None:
+    def walk(node: dict, prefix: str, depth: int = 0, branch_colour=None) -> None:
         items = sorted(node.items())
         for i, (name, children) in enumerate(items):
             is_last = i == len(items) - 1
-            console.print(f"{prefix}[dim]{last if is_last else branch}[/dim]{name}")
+            # One colour per top-level branch, paler with each level down.
+            colour = branch_colour or SERIES[i % len(SERIES)]
+            console.print(Text.assemble(
+                (prefix + (last if is_last else branch), "dim"),
+                (name, style(mix(colour, PAPER, min(0.8, depth * 0.35)), bold=bool(children)))))
             if children:
-                walk(children, prefix + (blank if is_last else f"[dim]{pipe}[/dim]"))
+                walk(children, prefix + (blank if is_last else pipe), depth + 1, colour)
 
     console.print()
     console.print(f"[bold cyan]{root_label}[/bold cyan]")

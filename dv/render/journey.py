@@ -48,7 +48,7 @@ def draw(steps: list[Step], width: int) -> list[Text]:
             if before is not None and before != at:
                 for c in range(min(before, at), max(before, at) + 1):
                     cells[c] = h, "dim"
-                cells[before] = ("+" if plain else "└" if at > before else "┘"), "dim"
+                cells[before] = ("+" if plain else "╰" if at > before else "╯"), "dim"
             cells[at] = spot, f"bold {style}"
             line = Text(f"    {short_name(task).ljust(names)}  ")
             for ch, cell_style in cells:

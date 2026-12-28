@@ -1,6 +1,7 @@
 """The 3D graph: layout, projection, and the interactive view on a real terminal."""
 
 import os
+import re
 import select
 import subprocess
 import sys
@@ -9,7 +10,8 @@ from math import dist
 
 import pytest
 
-from dv.render.graph3d import frame, keys, place, turned
+from dv.render.graph import groups
+from dv.render.graph3d import Scene, View, _under, cells, events, frame, painted, place, turned
 from dv.render.theme import set_charset
 
 CLUSTERS = [(f"{g}{i}", f"{g}{j}") for g in "ab" for i in range(5) for j in range(i)]
@@ -43,17 +45,51 @@ def test_turning_keeps_distances():
 
 def test_every_node_stays_in_view(unicode_on):
     p = {"x": (1.0, 0.0, 0.0), "y": (0.0, 1.0, 0.0), "z": (0.0, -0.8, 0.6)}
+    scene = Scene(p, [("x", "y")])
     for step in range(12):
-        lines = frame(p, [("x", "y")], 60, 20, yaw=step / 2, pitch=step / 4 - 1.5)
+        view = View(yaw=step / 2, pitch=step / 4 - 1.5)
+        lines = frame(scene, 60, 20, view)
         assert len(lines) == 20 and all(len(line) <= 60 for line in lines)
         text = "\n".join(line.plain for line in lines)
-        assert text.count("●" if unicode_on else "o") >= 2      # two may line up
-        assert unicode_on or text.isascii()
+        assert unicode_on or (text.isascii() and text.count("o") >= 2)        # two may line up
+        drawn, where = cells(scene, 60, 20, view)
+        for col, row, _ in where.values():
+            assert 0 <= row < 20 and 0 <= col < 60 and (row, col) in drawn
 
 
 def test_zoomed_in_lines_are_clipped(unicode_on):
-    lines = frame({"x": (-1.0, 0.0, 0.0), "y": (1.0, 0.0, 0.0)}, [("x", "y")], 40, 10, zoom=5)
+    scene = Scene({"x": (-1.0, 0.0, 0.0), "y": (1.0, 0.0, 0.0)}, [("x", "y")])
+    lines = frame(scene, 40, 10, View(yaw=0, pitch=0, zoom=5))
     assert len(lines) == 10 and any(line.plain.strip() for line in lines)
+
+
+def test_groups_are_the_clusters():
+    g = groups(NODES, [*CLUSTERS, ("a0", "b0")])
+    assert len({g[f"a{i}"] for i in range(5)}) == 1 and len(set(g.values())) == 2
+
+
+def test_choosing_a_node_labels_only_what_it_touches(unicode_on):
+    scene = Scene({"left": (-0.8, 0, 0), "mid": (0, 0.5, 0), "far": (0.6, -0.8, 0)},
+                  [("left", "mid")])
+    text = "\n".join(line.plain for line in frame(scene, 80, 24, View(yaw=0, chosen="left")))
+    assert "left" in text and "mid" in text and "far" not in text
+
+
+def test_clicking_a_node_finds_it():
+    scene = Scene({"a": (-0.9, 0, 0), "b": (0.9, 0, 0)}, [("a", "b")])
+    _, where = cells(scene, 80, 24, View(yaw=0, pitch=0))
+    col, row, _ = where["b"]
+    assert _under(where, col, row) == "b"
+    assert _under(where, 0, 0) is None
+
+
+def test_names_cannot_send_control_codes_and_wide_ones_keep_the_row_width():
+    from rich.cells import cell_len
+    scene = Scene({"\x1b[2Jbad": (-0.5, 0, 0), "日本語": (0.5, 0, 0)}, [])
+    drawn, _ = cells(scene, 60, 16, View(yaw=0, pitch=0), backdrop=True)
+    for row in painted(drawn, 60, 16):
+        assert "\x1b[2J" not in row
+        assert cell_len(re.sub(r"\x1b\[[\d;]*m", "", row)) == 60
 
 
 def test_a_pipe_gets_one_still_frame():
@@ -64,8 +100,12 @@ def test_a_pipe_gets_one_still_frame():
     assert "Statistics" in r.stdout and "target" in r.stdout
 
 
-def test_keys():
-    assert keys(b"\x1b[A+\x1bODq") == ["up", "+", "left", "q"]
+def test_events():
+    assert events(b"\x1b[A+\x1bODq") == (["up", "+", "left", "q"], b"")
+    assert events(b"\x1b[<0;5;7M\x1b[<32;6;7M\x1b[<0;6;7m\x1b[<64;1;1M\x1b[<65;1;1M") == (
+        [("press", 4, 6), ("drag", 5, 6), ("release", 5, 6), ("in", 0, 0), ("out", 0, 0)], b"")
+    # A report cut in half by the read is finished by the next one.
+    assert events(b"q\x1b[<0;5") == (["q"], b"\x1b[<0;5")
 
 
 # The child replaces itself at once, so the threads pytest holds cannot deadlock it.
@@ -76,7 +116,7 @@ def test_interactive_view_turns_and_quits():
     pid, fd = pty.fork()
     if pid == 0:
         os.environ.update(TERM="xterm-256color", COLUMNS="80", LINES="24")
-        os.execv(sys.executable, [sys.executable, "-m", "dv.main", "--unicode",
+        os.execv(sys.executable, [sys.executable, "-m", "dv.main",
                                   "examples/links.csv", "graph", "--3d"])
     out, sent, give_up = b"", False, time.monotonic() + 20
     try:
@@ -89,12 +129,14 @@ def test_interactive_view_turns_and_quits():
                 if not chunk:
                     break
                 out += chunk
-            if not sent and out.count(b"q quit") >= 3:      # three frames drawn unprompted
-                os.write(fd, b"\x1b[A\x1b[C+q")
+            if not sent and out.count(b"\x1b[?2026h") >= 3:      # three frames drawn unprompted
+                os.write(fd, b"\x1b[A\x1b[C+\t\x1b[<0;9;9M\x1b[<32;12;9M"
+                             b"\x1b[<0;12;9m\x1b[<64;9;9Mq")
                 sent = True
     finally:
         os.close(fd)
         _, status = os.waitpid(pid, 0)
     assert sent and os.waitstatus_to_exitcode(status) == 0, out[-2000:]
     assert b"\x1b[?1049h" in out and b"\x1b[?1049l" in out      # alternate screen, and back
+    assert b"\x1b[?1002h" in out and b"\x1b[?1002l" in out      # mouse on, and off again
     assert b"\x1b[?25h" in out                                 # cursor shown again

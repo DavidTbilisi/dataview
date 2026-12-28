@@ -7,10 +7,11 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
+from dv.render.colour import NAMED, on, style
 from dv.render.common import section
 from dv.render.gantt import STATUS_KIND
 from dv.render.json_out import emit, json_mode
-from dv.render.theme import charset, console
+from dv.render.theme import charset, console, rich_colour
 
 # The order work moves in. A status not listed keeps its place in the file,
 # between what is active and what is done.
@@ -20,6 +21,9 @@ _NARROWEST = 16
 
 def board_order(statuses: list[str]) -> list[str]:
     return sorted(statuses, key=lambda s: _ORDER.get(STATUS_KIND.get(s.lower(), ""), 3))
+
+
+_COLOUR = {"done": "green", "active": "cyan", "blocked": "red", "todo": "yellow"}
 
 
 def render_kanban(columns: list[tuple[str, int, list[str]]], title: str) -> None:
@@ -44,8 +48,12 @@ def render_kanban(columns: list[tuple[str, int, list[str]]], title: str) -> None
             grid.add_column(width=width)
         cells = []
         for status, count, cards in part:
-            stack = [Text(f"  {status} ({count:,})", style="bold cyan")]
-            stack += [Panel(Text(c), box=edges, border_style="dim") for c in cards]
+            colour = _COLOUR.get(STATUS_KIND.get(status.strip().lower()), "blue")
+            back = NAMED[colour]
+            heading = f" {status} {count:,} " if rich_colour() else f"{status} ({count:,})"
+            stack = [Text("  ").append(heading, style(on(back), back, True) if rich_colour()
+                                       else "bold cyan")]
+            stack += [Panel(Text(c), box=edges, border_style=colour) for c in cards]
             if len(cards) < count:
                 stack.append(Text(f"  +{count - len(cards):,} more", style="dim"))
             cells.append(Group(*stack))

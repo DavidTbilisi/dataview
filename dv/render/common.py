@@ -11,7 +11,16 @@ from rich.rule import Rule
 from rich.table import Table as RichTable
 from rich.text import Text
 
-from dv.render.theme import charset, console, date_format, overflow_mode, table_box
+from dv.render.colour import COOL, HEAT, NAMED, NIGHT, gradient, mix, on, shaded
+from dv.render.colour import style as tint
+from dv.render.theme import (
+    charset,
+    console,
+    date_format,
+    overflow_mode,
+    rich_colour,
+    table_box,
+)
 
 # ── Parsing ───────────────────────────────────────────────────────────────────
 
@@ -83,6 +92,31 @@ def ramp(fraction: float) -> str:
     return charset().ramp(fraction)
 
 
+def heat(share: float, width: int = 2, label: str = "") -> Text:
+    """A coloured tile for a 0..1 share, or a density glyph where colour is not shown."""
+    if not rich_colour():
+        return Text(ramp(share).ljust(width))
+    if share <= 0:
+        return Text("·".center(width), style="dim")
+    back = gradient(HEAT, 0.12 + 0.88 * share)
+    return Text(label.center(width), style=tint(on(back), back))
+
+
+def heat_legend(low: str = "none", high: str = "high") -> Text:
+    if not rich_colour():
+        return Text(f"  Legend: {'  '.join(charset().density)}  ({low} {charset().arrow} {high})",
+                    style="dim")
+    return Text("  ").join([Text(f"  {low}", style="dim"),
+                            Text().join(heat(i / 24, 1) for i in range(1, 25)),
+                            Text(high, style="dim")])
+
+
+def bar_stops(style: str) -> list:
+    """The gradient for a bar of a named colour, dark to full."""
+    colour = NAMED.get(style.removeprefix("bold "))
+    return COOL if colour in (None, NAMED["cyan"]) else [mix(NIGHT, colour, 0.5), colour]
+
+
 def bar_width(label_width: int, value_width: int, gutter: int = 8,
               requested: int | None = None) -> int:
     """Bar width that fits the terminal alongside its label and value."""
@@ -98,12 +132,11 @@ def rule(title: str = "", style: str = "dim", align: str = "left") -> Rule:
     return Rule(title, style=style, align=align, characters=charset().h)
 
 
-def section(title: str, subtitle: str = "", style: str = "bold") -> None:
+def section(title: str, subtitle: str = "", style: str = "bold cyan") -> None:
     """A left-aligned rule used as a section header.
 
     `subtitle` is the dim text after the title - the input filename, for the
-    commands that name their source. `style` is "bold cyan" for the four
-    inspect views, which mark themselves out from the analysis commands.
+    commands that name their source.
     """
     heading = f"[{style}]{title}[/{style}]"
     if subtitle:
@@ -181,7 +214,7 @@ def bar_rows(
         line = Text("  ")
         line.append(str(label).ljust(label_w))
         line.append("  ")
-        line.append(bar(value, max_v, w).ljust(w), style=style)
+        line.append_text(shaded(bar(value, max_v, w).ljust(w), bar_stops(style), w))
         line.append(f"  {val_str.rjust(val_w)}")
         if show_pct:
             line.append(f"  {value / total * 100:>5.1f}%", style="dim")

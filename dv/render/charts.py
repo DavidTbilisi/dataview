@@ -1,18 +1,20 @@
+from math import atan2, log1p, pi, sqrt
+
 from rich.text import Text
 
 from dv.core.stats import ScatterGrid
+from dv.render.colour import COOL, HEAT, RGB, SERIES, gradient, mix, shaded, style
 from dv.render.common import section
+from dv.render.graph3d import _DOTS
 from dv.render.json_out import emit, json_mode
-from dv.render.theme import charset, console
-
-_BAR_COLOR = "cyan"
+from dv.render.theme import charset, console, rich_colour
 
 
 def _bar_text(value: float, max_value: float, width: int) -> Text:
     """A proportional bar in the active charset, with a fractional tail if it has one."""
     if max_value == 0:
         return Text(" " * width)
-    return Text(charset().bar_of(value, max_value, width), style=_BAR_COLOR)
+    return shaded(charset().bar_of(value, max_value, width), COOL, width)
 
 
 def render_bar(
@@ -57,8 +59,7 @@ def render_bar(
     console.print()
 
 
-_DOT_STYLE = "cyan"
-_DOT_MULTI_STYLE = "bold yellow"   # cell holds >1 point
+_SPARSE = 80        # up to this many points each gets a whole character
 
 
 def render_scatter(
@@ -94,12 +95,19 @@ def render_scatter(
     plot_w = width or max(20, term_width - y_label_w - 5)
     plot_h = height
 
-    # build grid: grid[row][col] = count of points
+    # Many points are placed to an eighth of a character, in braille dots.
+    fine = charset().name != "ascii" and sum(n for *_, n in grid_data.points) > _SPARSE
+    wide, tall = (2, 4) if fine else (1, 1)
     grid: list[list[int]] = [[0] * plot_w for _ in range(plot_h)]
+    masks: dict[tuple[int, int], int] = {}
     for x, y, n in grid_data.points:
-        col = min(int((x - x_min) / x_rng * (plot_w - 1)), plot_w - 1)
-        row = min(int((y_max - y) / y_rng * (plot_h - 1)), plot_h - 1)
-        grid[row][col] += n
+        col = int((x - x_min) / x_rng * (plot_w * wide - 1))
+        row = int((y_max - y) / y_rng * (plot_h * tall - 1))
+        cell = row // tall, col // wide
+        grid[cell[0]][cell[1]] += n
+        if fine:
+            masks[cell] = masks.get(cell, 0) | _DOTS[row % 4][col % 2]
+    most = log1p(max(map(max, grid)))
 
     # y-axis ticks: top, mid, bottom
     tick_rows = {0: y_max, plot_h // 2: (y_max + y_min) / 2, plot_h - 1: y_min}
@@ -122,10 +130,10 @@ def render_scatter(
             n = grid[r][c]
             if n == 0:
                 line.append(" ")
-            elif n == 1:
-                line.append(charset().dot, style=_DOT_STYLE)
             else:
-                line.append(charset().dot, style=_DOT_MULTI_STYLE)
+                crowd = (log1p(n) - log1p(1)) / ((most - log1p(1)) or 1)
+                line.append(chr(0x2800 + masks[r, c]) if fine else charset().dot,
+                            style(gradient([SERIES[0], *HEAT[3:]], crowd), bold=n > 1))
 
         console.print(line)
 
@@ -164,6 +172,41 @@ def render_scatter(
     console.print()
 
 
+def donut(shares: list[tuple[float, RGB]], height: int) -> list[Text]:
+    """A ring divided by share, two pixels to a character, `height` * 2 + 1 wide."""
+    radius, across = height - 0.5, height * 2 + 1
+    ends, total = [], 0.0
+    for share, _ in shares:
+        total += share
+        ends.append(total)
+
+    def pixel(px: int, py: int) -> RGB | None:
+        """The average of nine samples, which smooths the edges."""
+        found = []
+        for i in range(9):
+            x, y = px - height + (i % 3 - 1) / 3, py + 0.5 - height + (i // 3 - 1) / 3
+            away = sqrt(x * x + y * y)
+            if radius * 0.55 <= away <= radius:
+                turn = (0.25 - atan2(-y, x) / (2 * pi)) % 1
+                which = next((k for k, end in enumerate(ends) if turn < end), len(ends) - 1)
+                # Rounded like a tube: brightest along the middle of the ring.
+                edge = abs(away / radius - 0.775) / 0.225
+                found.append(mix(shares[which][1], (0, 0, 0), 0.35 * edge * edge))
+        if len(found) < 5:
+            return None
+        return tuple(sum(c[k] for c in found) // len(found) for k in range(3))
+
+    lines = []
+    for row in range(height):
+        line = Text()
+        for x in range(across):
+            top, bottom = pixel(x, row * 2), pixel(x, row * 2 + 1)
+            line.append("▀" if top else "▄" if bottom else " ",
+                        style(top or bottom, bottom if top else None))
+        lines.append(line)
+    return lines
+
+
 def render_composition(
     rows: list[tuple[str, float]],
     title: str = "",
@@ -185,21 +228,37 @@ def render_composition(
     total = sum(v for _, v in rows) or 1.0
     label_width = max(len(str(k)) for k, _ in rows)
     term_width  = console.width or 80
-    bar_width   = width or max(10, term_width - label_width - 14)
+    ring: list[Text] = []
+    colours = [SERIES[i % len(SERIES)] for i in range(len(rows))]
+    if rich_colour() and term_width >= label_width + 60 and all(v >= 0 for _, v in rows):
+        height = max(9, min(13, len(rows)))
+        ring = donut([(v / total, c) for (_, v), c in zip(rows, colours, strict=True)], height)
+    beside = len(ring[0]) + 3 if ring else 0
+    bar_width   = width or max(10, term_width - label_width - 14 - beside)
 
     if title:
         section(title)
 
-    for label, value in rows:
+    above = max(0, len(ring) - len(rows)) // 2      # the rows sit level with the ring's middle
+    for line in ring[:above]:
+        console.print(Text("  ") + line)
+    for i, ((label, value), colour) in enumerate(zip(rows, colours, strict=True), above):
         pct = value / total * 100
         pct_str = f"{pct:.1f}%"
         line = Text("  ")
+        if ring:
+            line.append_text(ring[i] if i < len(ring) else Text(" " * (beside - 3)))
+            line.append("   ")
         line.append(str(label).ljust(label_width), style="default")
         line.append("  ")
         line.append(pct_str.rjust(6), style="dim")
         line.append("  ")
-        line.append_text(_bar_text(pct, 100.0, bar_width))
+        line.append_text(shaded(charset().bar_of(pct, 100.0, bar_width),
+                                [mix(colour, (0, 0, 0), 0.35), colour],
+                                max(1, int(pct / 100 * bar_width))))
         console.print(line)
+    for line in ring[above + len(rows):]:
+        console.print(Text("  ") + line)
 
     console.print()
     total_str = f"{total:,.2f}" if isinstance(total, float) else str(int(total))
@@ -207,8 +266,30 @@ def render_composition(
     console.print()
 
 
+def area(values: list[float], width: int, height: int) -> list[Text]:
+    """A filled curve through the values, stretched to `width`, an eighth of a row fine."""
+    low, high = min(values), max(values)
+    glyphs = " " + charset().spark
+    levels = []
+    for c in range(width):
+        at = c / max(1, width - 1) * (len(values) - 1)
+        i = min(int(at), max(0, len(values) - 2))
+        value = values[i] + (values[min(i + 1, len(values) - 1)] - values[i]) * (at - i)
+        # The lowest still gets one eighth, so the curve has no holes.
+        levels.append(1 + round((value - low) / ((high - low) or 1) * (height * 8 - 1)))
+    lines = []
+    for r in range(height):
+        base = (height - 1 - r) * 8
+        line = Text()
+        for level in levels:
+            part = max(0, min(8, level - base))
+            line.append(glyphs[part], style(gradient(COOL, (base + part) / (height * 8))))
+        lines.append(line)
+    return lines
+
+
 def render_sparkline(values: list[float], title: str = "") -> None:
-    """Draw one glyph per value. See `core.stats.spark_series` for the sampling."""
+    """Draw values in order. See `core.stats.spark_series` for the sampling."""
     if json_mode():
         emit("series", values)
         return
@@ -218,15 +299,19 @@ def render_sparkline(values: list[float], title: str = "") -> None:
         return
 
     mn, mx = min(values), max(values)
-    rng = mx - mn or 1
-
-    ramp = charset().spark
-    line = Text("  ")
-    for v in values:
-        idx = int((v - mn) / rng * (len(ramp) - 1))
-        line.append(ramp[idx], style=_BAR_COLOR)
-
     if title:
         section(title)
-    console.print(line)
+    if charset().name == "ascii":
+        ramp = charset().spark
+        console.print("  " + "".join(
+            ramp[int((v - mn) / (mx - mn or 1) * (len(ramp) - 1))] for v in values),
+            markup=False, highlight=False)
+    else:
+        ends = f"{mx:,.6g}", f"{mn:,.6g}"
+        pad = max(map(len, ends))
+        width = max(10, (console.width or 80) - pad - 5)
+        height = 8
+        for r, line in enumerate(area(values, width, height)):
+            label = ends[0] if r == 0 else ends[1] if r == height - 1 else ""
+            console.print(Text.assemble("  ", (label.rjust(pad) + " ", "dim"), line))
     console.print()

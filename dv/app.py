@@ -107,7 +107,7 @@ def main(
     file: Annotated[Path | None, typer.Argument(help="Input data file, or - to read stdin")] = None,
     unicode_: Annotated[bool | None, typer.Option(
         "--unicode/--ascii",
-        help="Draw charts with Unicode block glyphs instead of plain ASCII.",
+        help="Draw charts with Unicode blocks (the default) or plain ASCII.",
     )] = None,
     format_: Annotated[str | None, typer.Option(
         "--format", "-f",
@@ -143,7 +143,8 @@ def main(
     )
     if unicode_ is not None:
         _config.unicode = unicode_
-    set_charset(_config.unicode)
+    # A terminal set to an older encoding cannot be sent block characters.
+    set_charset(_config.unicode and console.encoding.lower().startswith("utf"))
     set_date_format(_config.date_format)
     set_json(json_)
 

@@ -5,6 +5,7 @@ from collections import defaultdict
 from rich.markup import escape
 from rich.text import Text
 
+from dv.render.colour import NAMED, NIGHT, PAPER, RGB, mix, style
 from dv.render.common import fmt_num, kv_pairs, section
 from dv.render.graph import _GLYPHS, short_name
 from dv.render.json_out import emit, json_mode
@@ -133,21 +134,33 @@ def draw(groups: list[tuple[str, float, list[tuple[str, float]]]], width: int,
                 unnamed.append((f"{name} / {kid}", amount))
 
     plain = charset().name == "ascii"
+    # Deep enough that the white names on them stay readable.
+    fill: dict[tuple[int, int], RGB] = {}
+    for i, ((_, _, kids), box) in enumerate(zip(groups, boxes, strict=True)):
+        colour = NAMED[_COLOURS[i % len(_COLOURS)]]
+        rects = tile([v for _, v in kids], box) if kids else [box]
+        for k, (top, left, bottom, right) in enumerate(rects):
+            shade = mix(NIGHT, colour, 0.55 - 0.3 * k / max(1, len(rects)))
+            for r in range(top, bottom + 1):
+                for c in range(left, right + 1):
+                    fill[r, c] = shade
     lines = []
     for r in range(height):
         line = Text("  ")
         for c in range(width):
             mask, frame = inner[r, c] | outer[r, c], bool(outer[r, c])
+            back = fill.get((r, c)) if not plain else None
             if (r, c) in words:
-                line.append(*words[r, c])
+                ch, how = words[r, c]
+                line.append(ch, style(PAPER, back, "bold" in how) if back else how)
             elif not mask:
-                line.append(" ")
+                line.append(" ", style(None, back))
             elif plain:
                 line.append({3: "=" if frame else "-", 12: "|" if frame or not nested else ":"}
                             .get(mask, "+"), "default" if frame else "dim")
             else:
-                line.append((_HEAVY if frame else _GLYPHS)[mask], "default" if frame else "dim")
-        line.rstrip()
+                line.append((_HEAVY if frame else _GLYPHS)[mask],
+                            style(NIGHT if back else None, back))
         lines.append(line)
     return lines, unnamed
 

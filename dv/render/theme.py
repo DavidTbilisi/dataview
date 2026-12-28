@@ -1,7 +1,7 @@
 """Single shared console and the ASCII/Unicode charset toggle.
 
-CLAUDE.md asks for ASCII-safe output by default, with Unicode as an opt-in via
-`--unicode`. Renderers draw through `CHARS` rather than hardcoding glyphs, so
+Unicode and 24-bit colour are the default; `--ascii` is for terminals that show
+neither. Renderers draw through `CHARS` rather than hardcoding glyphs, so
 one switch changes every chart.
 """
 
@@ -10,10 +10,17 @@ from dataclasses import dataclass
 from rich import box as _box
 from rich.box import Box
 from rich.console import Console
+from rich.theme import Theme
 
-console = Console()
+from dv.render.colour import NAMED
+
+# Every colour name in the renderers means this palette, not the terminal's own 16.
+_THEME = Theme({f"{how}{name}": f"{how}rgb({r},{g},{b})" for name, (r, g, b) in NAMED.items()
+                for how in ("", "bold ", "dim ", "italic ", "bold dim ")})
+
+console = Console(theme=_THEME)
 # Warnings go to stderr so they never land in a redirected report or a pipe.
-err_console = Console(stderr=True)
+err_console = Console(stderr=True, theme=_THEME)
 
 
 def warn(message: str, hint: str | None = None) -> None:
@@ -91,13 +98,13 @@ ASCII = Charset(
 UNICODE = Charset(
     name="unicode",
     bar="█", frac=" ▏▎▍▌▋▊▉", empty="░", spark="▁▂▃▄▅▆▇█", density=" ·+*█",
-    dot="◆", milestone="◆",
+    dot="●", milestone="◆",
     h="─", v="│", corner="└", arrow="→", trend_up="↑", trend_down="↓",
     dash="–", emdash="—", bullet="·", times="×",
     whisker="─", fence="═", box_left="┠", box_right="┨", median="┃",
 )
 
-CHARS: Charset = ASCII
+CHARS: Charset = UNICODE
 DATE_FORMAT: str = "%Y-%m-%d"
 
 
@@ -145,6 +152,11 @@ ASCII_SIMPLE = Box(
     "    \n"
     "    \n"
 )
+
+
+def rich_colour() -> bool:
+    """Whether colour alone can carry a value: not in a pipe, and not with --ascii."""
+    return CHARS is UNICODE and console.color_system is not None
 
 
 def table_box(heavy: bool = False):

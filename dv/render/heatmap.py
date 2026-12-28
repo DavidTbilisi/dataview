@@ -1,6 +1,8 @@
-from dv.render.common import ramp
+from rich.text import Text
+
+from dv.render.common import heat, heat_legend, section
 from dv.render.json_out import emit, json_mode
-from dv.render.theme import charset, console
+from dv.render.theme import console, rich_colour
 
 
 def render_heatmap(
@@ -22,19 +24,26 @@ def render_heatmap(
 
     max_count = max(counts.values()) if counts else 1
     col_width = max(len(k) for k in col_keys)
+    if rich_colour():       # each tile holds its count
+        col_width = max(col_width, len(f"{max_count:,}") + 2)
     row_label_width = max(len(k) for k in row_keys)
 
     if title:
-        console.print(f"\n[bold cyan]{title}[/bold cyan]\n")
+        section(title)
 
-    header = " " * (row_label_width + 2) + "  ".join(k.ljust(col_width) for k in col_keys)
-    console.print(f"  {header}")
+    gap = " " if rich_colour() else "  "
+    header = gap.join(k.center(col_width) if rich_colour() else k.ljust(col_width)
+                      for k in col_keys)
+    console.print(Text(" " * (row_label_width + 4) + header, style="dim"))
 
     for rk in row_keys:
-        cells = []
+        line = Text(f"  {rk.ljust(row_label_width)}  ")
         for ck in col_keys:
             count = counts.get((rk, ck), 0)
-            cells.append(ramp(count / max_count if max_count else 0).ljust(col_width))
-        console.print(f"  {rk.ljust(row_label_width)}  {'  '.join(cells)}")
+            line.append(gap if ck != col_keys[0] else "")
+            line.append_text(heat(count / max_count if max_count else 0, col_width, f"{count:,}"))
+        console.print(line)
 
-    console.print(f"\n  Legend: {'  '.join(charset().density)}  (none {charset().arrow} high)\n")
+    console.print()
+    console.print(heat_legend())
+    console.print()

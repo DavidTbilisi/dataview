@@ -3,6 +3,7 @@
 from rich.markup import escape
 from rich.text import Text
 
+from dv.render.colour import NAMED, NIGHT, mix, style
 from dv.render.common import fmt_num, section
 from dv.render.graph import short_name
 from dv.render.json_out import emit, json_mode
@@ -90,7 +91,11 @@ def draw(items: list[Item], split: tuple[float, float], zones: list[str], width:
         line = Text("  ")
         line.append((fmt_num(y_marks[r]) if r in y_marks else "").rjust(pad) + " ", "dim")
         for c in range(width):
-            line.append(*cells.get((r, c), (" ", "")))
+            ch, how = cells.get((r, c), (" ", ""))
+            line.append(ch, how)
+            if not plain:
+                back = NAMED[_COLOURS[(0 if r <= level else 2) + (c >= middle)]]
+                line.stylize(style(None, mix(NIGHT, back, 0.16)), len(line) - 1)
         lines.append(line)
     under = [" "] * width
     for value, at in ((ends[0], 0), (ends[1], width), (split[0], middle)):

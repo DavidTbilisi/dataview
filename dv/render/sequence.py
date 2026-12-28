@@ -3,10 +3,11 @@
 from rich.markup import escape
 from rich.text import Text
 
+from dv.render.colour import SERIES, on, style
 from dv.render.common import section
 from dv.render.graph import short_name
 from dv.render.json_out import emit, json_mode
-from dv.render.theme import charset, console
+from dv.render.theme import charset, console, rich_colour
 
 Message = tuple[str, str, str]      # sender, receiver, text
 
@@ -50,31 +51,36 @@ def draw(messages: list[Message], x: dict[str, int], label: int) -> list[Text]:
         cells = [(" ", "")] * width
         for p in x.values():
             cells[p] = (v, "dim")
-        for start, text, style in put:
+        for start, text, how in put:
             cells += [(" ", "")] * (start + len(text) - len(cells))
             for k, ch in enumerate(text):
-                cells[start + k] = (ch, style)
+                cells[start + k] = (ch, how)
         out = Text("  ")
-        for ch, style in cells:
-            out.append(ch, style)
-        out.rstrip()
+        while cells and cells[-1] == (" ", ""):
+            cells.pop()
+        for ch, how in cells:
+            out.append(ch, how)
         return out
 
     names = []
+    colour = {n: SERIES[i % len(SERIES)] for i, n in enumerate(x)}
     for n, p in x.items():
-        box = f"[{short_name(n, max(label, 8))}]"
-        names.append((p - len(box) // 2, box, "bold cyan"))
+        name, own = short_name(n, max(label, 8)), colour[n]
+        box, how = ((f" {name} ", style(on(own), own, True)) if rich_colour()
+                    else (f"[{name}]", "bold cyan"))
+        names.append((p - len(box) // 2, box, how))
     lines = [line(names)]
     for a, b, text in messages:
         text = short_name(text, label)
+        how = style(colour[a])          # a message is in its sender's colour
         if a == b:
-            lines.append(line([(x[a] + 1, h * 2 + turn, ""), (x[a] + 5, text, "")]))
-            lines.append(line([(x[a] + 1, left + h + back, "")]))
+            lines.append(line([(x[a] + 1, h * 2 + turn, how), (x[a] + 5, text, "")]))
+            lines.append(line([(x[a] + 1, left + h + back, how)]))
             continue
         lo, hi = sorted((x[a], x[b]))
         body = (f" {text} " if text else "").center(hi - lo - 3, h)
         body = h + body + right if x[a] == lo else left + body + h
-        lines.append(line([(lo + 1, body, "")]))
+        lines.append(line([(lo + 1, body, how)]))
     return [*lines, line(names)]
 
 

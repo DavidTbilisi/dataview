@@ -24,9 +24,16 @@ from dv.render.radar import corner
 from dv.render.radar import draw as draw_radar
 from dv.render.sankey import arrange, build, path
 from dv.render.sequence import columns, draw
+from dv.render.theme import set_charset
 from dv.render.treemap import draw as draw_tiles
 from dv.render.treemap import tile
 from tests.test_cli import app, run, runner
+
+
+@pytest.fixture(autouse=True)
+def plain_characters():
+    """The drawing functions are traced in ASCII; `run` picks the default for itself."""
+    set_charset(False)
 
 
 def _csv(tmp_path, text):
@@ -136,7 +143,7 @@ def test_linked_flow_sums_repeats_and_keeps_the_largest(tmp_path):
 
 def test_sankey_lists_loops(tmp_path):
     out = run([str(_csv(tmp_path, "source,target\na,b\nb,a\nc,c\n")), "sankey"]).output
-    assert "loops back" in out and "c -> c  1" in out
+    assert "loops back" in out and "c → c  1" in out
 
 
 # ── treemap ───────────────────────────────────────────────────────────────────
@@ -356,8 +363,8 @@ def test_foreign_keys_are_read(database):
 
 def test_er_draws_tables_and_says_what_it_cannot(database):
     out = run([str(database), "er"]).output
-    assert "[trips" in out and "trips.country, city -> places.country, city" in out
-    assert "users.boss -> users.id  (loops back, so not drawn)" in out
+    assert "[trips" in out and "trips.country, city → places.country, city" in out
+    assert "users.boss → users.id  (loops back, so not drawn)" in out
     assert "notes  txt" in out
     out = run(["--table", "places", str(database), "er"]).output
     assert "[trips" in out and "[users" not in out

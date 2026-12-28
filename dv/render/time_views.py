@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta
 
 from rich.text import Text
 
-from dv.render.common import kv_pairs, section, simple_table, subsection
+from dv.render.common import heat, heat_legend, kv_pairs, section, simple_table, subsection
 from dv.render.json_out import emit, json_mode
 from dv.render.theme import charset, console
 
@@ -234,15 +234,10 @@ def render_weekmap(
         mx = max(vals) or 1
         t1, t2, t3 = mx * 0.25, mx * 0.5, mx * 0.75
 
-    ramp = ((0, ".", "dim"), (t1, "+", "green"),
-            (t2, "*", "cyan"), (t3, "#", "yellow"))
-
-    def cell(d: date) -> tuple[str, str]:
+    def share(d: date) -> float:
+        """Which quarter of the days with anything this one is in."""
         v = date_vals.get(d, 0)
-        for threshold, glyph, style in ramp:
-            if v <= threshold:
-                return glyph, style
-        return charset().density[-1], "bold red"
+        return next((s for top, s in ((0, 0), (t1, 0.2), (t2, 0.45), (t3, 0.7)) if v <= top), 1)
 
     section(title)
 
@@ -259,13 +254,13 @@ def render_weekmap(
         line = Text(f"  {label:<11}")
         for d_off in range(7):
             day = cur + timedelta(days=d_off)
-            ch, style = cell(day)
-            line.append(f"  {ch} ", style=style)
+            line.append(" ")
+            line.append_text(heat(share(day), 3, str(day.day)))
         console.print(line)
         cur += timedelta(days=7)
 
     console.print()
-    console.print(Text(f"  Legend: {'   '.join(charset().density)}  (none -> max)", style="dim"))
+    console.print(heat_legend(high="most"))
     console.print()
 
 

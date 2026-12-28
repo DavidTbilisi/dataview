@@ -12,10 +12,11 @@ from rich.markup import escape
 from rich.text import Text
 
 from dv.core.flow import Flow, Key
+from dv.render.colour import NAMED, NIGHT, PAPER, mix, on, style
 from dv.render.common import fmt_num, section, subsection
 from dv.render.graph import _break_loops, _reorder, short_name
 from dv.render.json_out import emit, json_mode
-from dv.render.theme import charset, console
+from dv.render.theme import charset, console, rich_colour
 
 _COLOURS = ["cyan", "magenta", "green", "yellow", "blue", "red"]
 _CURVE = 4                  # least width in which a band can change rows
@@ -158,25 +159,40 @@ def columns(layers: list[list[_Node]], width: int) -> tuple[list[int], list[int]
 
 def draw(layers: list[list[_Node]], bands: list[_Band], rows: int, width: int) -> list[Text]:
     at, labels, _ = columns(layers, width)
-    canvas: dict[tuple[int, int], tuple[str, str]] = {}
+    canvas: dict[tuple[int, int], tuple[str, object]] = {}
+    flowing: dict[tuple[int, int], tuple[int, int, int]] = {}
+    blend = rich_colour()
     texture = _TEXTURES[charset().name]
     for band in sorted(bands, key=lambda b: -b.rows):       # thin ones stay visible on top
         look = band.a.look
         i = band.a.layer
         x0 = at[i] + 1
-        for x, covered in enumerate(path(band, labels[i], at[i + 1] - x0)):
+        start, end = (NAMED[_COLOURS[n.look % len(_COLOURS)]] for n in (band.a, band.b))
+        length = at[i + 1] - x0
+        for x, covered in enumerate(path(band, labels[i], length)):
             for r in covered:
+                if blend:           # shades from one node's colour into the other's
+                    colour = mix(NIGHT, mix(start, end, x / max(1, length - 1)), 0.5)
+                    spot = r, x0 + x
+                    if spot in flowing:
+                        colour = mix(flowing[spot], colour, 0.6)
+                    flowing[spot] = colour
+                    canvas[spot] = charset().bar, style(colour)
+                    continue
                 canvas[r, x0 + x] = texture[look % len(texture)], _COLOURS[look % len(_COLOURS)]
     for layer in layers:
         for n in layer:
             x = at[n.layer]
             colour = _COLOURS[n.look % len(_COLOURS)]
             for r in range(n.top, n.top + n.rows):
-                canvas[r, x] = ((charset().bar, f"bold {colour}") if n.name
+                canvas[r, x] = ((charset().bar, f"bold {colour}") if n.name else
+                                (charset().bar, style(mix(NIGHT, NAMED[colour], 0.5))) if blend
                                 else (texture[n.look % len(texture)], colour))
             if n.name:
                 for k, ch in enumerate(f" {n.label} "):
-                    canvas[n.top + (n.rows - 1) // 2, x + 1 + k] = ch, "bold"
+                    spot = n.top + (n.rows - 1) // 2, x + 1 + k
+                    back = flowing.get(spot)
+                    canvas[spot] = ch, style(on(back) if back else PAPER, back, True)
     lines = []
     for r in range(rows):
         line = Text("  ")

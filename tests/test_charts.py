@@ -109,7 +109,7 @@ def test_render_scatter_axes(charset):
 
 
 def test_ascii_output_has_no_unicode_glyphs():
-    """The default charset must stay safe for plain terminals and pipes."""
+    """--ascii must stay safe for plain terminals."""
     set_charset(False)
     output = _capture(render_bar, [("a", 5), ("b", 10)], title="t")
     output += _capture(render_sparkline, [1.0, 5.0, 3.0], title="t")

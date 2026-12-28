@@ -18,9 +18,10 @@ from rich.markup import escape
 from rich.text import Text
 
 from dv.core.graph import Graph
+from dv.render.colour import NIGHT, PAPER, SERIES, mix, on, style
 from dv.render.common import kv_pairs, section, subsection
 from dv.render.json_out import emit, json_mode
-from dv.render.theme import charset, console
+from dv.render.theme import charset, console, rich_colour
 
 _MAX_NAME = 24
 
@@ -223,14 +224,55 @@ def short_name(name: str, most: int = _MAX_NAME) -> str:
 Canvas = dict[tuple[int, int], tuple[str, str]]     # (row, column) -> glyph, style
 
 
+def groups(nodes: list[str], links: list[tuple[str, str]]) -> dict[str, int]:
+    """Number each node's group, so that nodes in one are linked more than chance would give.
+
+    Joins, again and again, the two groups that gain most by it (greedy modularity).
+    shortcut: looks at every pair of linked groups for each join, so it is quadratic;
+    keep the gains in a heap if thousands of nodes are ever drawn.
+    """
+    member = {name: [name] for name in nodes}
+    degree: Counter = Counter()
+    between: Counter = Counter()
+    for a, b in links:
+        degree[a] += 1
+        degree[b] += 1
+        if a != b:
+            between[tuple(sorted((a, b)))] += 1
+    twice = 2 * len(links)
+    while between:
+        gain, (keep, gone) = max(
+            ((n - degree[a] * degree[b] / twice, (a, b)) for (a, b), n in between.items()),
+            key=lambda found: found[0])
+        if gain <= 0:
+            break
+        member[keep] += member.pop(gone)
+        degree[keep] += degree.pop(gone)
+        merged: Counter = Counter()
+        for (a, b), n in between.items():
+            a, b = (keep if x == gone else x for x in (a, b))
+            if a != b:
+                merged[tuple(sorted((a, b)))] += n
+        between = merged
+    of = {name: root for root, names in member.items() for name in names}
+    number: dict[str, int] = {}
+    return {name: number.setdefault(of[name], len(number)) for name in nodes}
+
+
 def layout(order: list[str], links: list[tuple[str, str]], down: bool,
-           focus: str | None = None, bodies: dict[str, list[str]] | None = None) -> Canvas:
+           focus: str | None = None, bodies: dict[str, list[str]] | None = None,
+           group: dict[str, int] | None = None) -> Canvas:
     """Draw one connected, loop-free group of nodes.
 
-    `bodies` gives lines to show under a node's name, when not drawing `down`.
+    `bodies` gives lines to show under a node's name, when not drawing `down`;
+    `group` numbers the colour of each.
     """
     text_of = {n: [short_name(n), *(bodies or {}).get(n, [])] for n in order}
     wide = {n: max(map(len, lines)) + 2 for n, lines in text_of.items()}
+    # In colour a node is a filled label, in the colour of its group.
+    filled = rich_colour()
+    opening, closing = "  " if filled else "[]"
+    group = group or {}
     layers = _layers(order, links)
     _reorder(layers)
     for layer in layers:
@@ -274,20 +316,26 @@ def layout(order: list[str], links: list[tuple[str, str]], down: bool,
             at = int(n.at)
             edge = start
             if n.name is not None:
-                lines, style = text_of[n.name], "bold yellow" if n.name == focus else "bold cyan"
+                lines, how = text_of[n.name], "bold yellow" if n.name == focus else "bold cyan"
+                inner = "default"
+                if filled:
+                    back = ((255, 214, 90) if n.name == focus
+                            else SERIES[group.get(n.name, 0) % len(SERIES)])
+                    how, inner = style(on(back), back, True), style(PAPER, mix(NIGHT, back, 0.3))
                 if down:
                     width = n.hi - n.lo + 1
-                    for k, ch in enumerate(f"[{lines[0].center(width - 2)}]"):
-                        marks[start, at + n.lo + k] = ch, style
+                    for k, ch in enumerate(f"{opening}{lines[0].center(width - 2)}{closing}"):
+                        marks[start, at + n.lo + k] = ch, how
                 else:
                     # A lone name sits level with its line; one with a body starts at the top.
                     first = at if len(lines) == 1 else at + n.lo
                     for c in range(at + n.lo, at + n.hi + 1):
                         i = c - first
                         body = lines[i] if 0 <= i < len(lines) else ""
-                        for k, ch in enumerate(f"[{body.ljust(wide[n.name] - 2)}]"):
-                            edge_or_name = i == 0 or k in (0, wide[n.name] - 1)
-                            marks[start + k, c] = ch, style if edge_or_name else "default"
+                        for k, ch in enumerate(f"{opening}{body.ljust(wide[n.name] - 2)}{closing}"):
+                            # Without a fill, the brackets are what marks the node out.
+                            own = i == 0 or (not filled and k in (0, wide[n.name] - 1))
+                            marks[start + k, c] = ch, how if own else inner
                 edge += 1 if down else wide[n.name]
             if not n.out:
                 continue
@@ -331,12 +379,14 @@ def _size(canvas: Canvas) -> tuple[int, int]:
 
 
 def _print(canvas: Canvas) -> None:
-    rows, width = _size(canvas)
+    rows, _ = _size(canvas)
+    ends = {}
+    for r, c in canvas:
+        ends[r] = max(c, ends.get(r, 0))
     for r in range(rows):
         line = Text("  ")
-        for c in range(width):
+        for c in range(ends.get(r, -1) + 1):
             line.append(*canvas.get((r, c), (" ", None)))
-        line.rstrip()
         console.print(line)
     console.print()
 
@@ -391,11 +441,12 @@ def render_graph(graph: Graph, title: str) -> None:
     _, loops, order = _break_loops(graph.nodes, links)
     forward = [link for link in links if link not in set(loops)]
     room = (console.width or 80) - 2
-    for group in _components(graph.nodes, links):
-        members = set(group)
+    colours = groups(graph.nodes, links)
+    for component in _components(graph.nodes, links):
+        members = set(component)
         part = [n for n in order if n in members]
         own = [link for link in forward if link[0] in members]
-        drawings = [layout(part, own, down, graph.focus) for down in (False, True)]
+        drawings = [layout(part, own, down, graph.focus, group=colours) for down in (False, True)]
         fitting = [d for d in drawings if _size(d)[1] <= room]
         if fitting:
             _print(min(fitting, key=lambda d: _size(d)[0]))

@@ -20,7 +20,7 @@ class ChartConfig:
 @dataclass
 class Config:
     default_limit: int | None = None   # None = each command keeps its own default
-    unicode: bool = False
+    unicode: bool = True
     date_format: str = "%Y-%m-%d"
     charts: ChartConfig = field(default_factory=ChartConfig)
     aliases: dict = field(default_factory=dict)

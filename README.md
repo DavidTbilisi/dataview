@@ -38,15 +38,15 @@ Input files are registered in DuckDB as table `data`, so SQL commands can target
 Global flags:
 
 ```bash
---unicode          draw charts with Unicode block glyphs
---ascii            plain ASCII (the default)
+--ascii            plain ASCII instead of Unicode blocks and lines
+--unicode          the default; overrides `unicode: false` in .dv.yml
 --json             emit the command's data as JSON instead of drawing it
 --where, -w <sql>  filter the rows every command sees
 --table <name>     pick a table inside a multi-table SQLite/DuckDB file
 --format, -f <fmt> read the input as this format instead of guessing
 ```
 
-Global flags go before the input file: `dv --unicode expenses.csv bar category`.
+Global flags go before the input file: `dv --ascii expenses.csv bar category`.
 Putting one after it is an error that tells you so.
 
 ### Reading from a pipe
@@ -143,9 +143,10 @@ dv -w "date >= '2026-06-01'" examples/money.csv money-report
 It composes with `table --where`, which narrows further, and exported reports
 record the filter they were built with.
 
-Output is ASCII by default so it stays readable when piped to a file, viewed in
-a plain terminal, or read by a screen reader. `--unicode` switches on block
-glyphs and box drawing.
+Charts use Unicode blocks and 24-bit colour, stepped down on terminals with
+fewer colours. Colour is left out when output is piped or `NO_COLOR` is set, and
+charts that rely on it switch to symbols. `--ascii` is for terminals or screen
+readers that cannot handle the block characters.
 
 Set `DV_TRACEBACK=1` to see the full Python traceback instead of a one-line
 error message.
@@ -204,16 +205,17 @@ dv examples/expenses.csv top category --by amount
 - `bar` — horizontal bar chart for a categorical column
 - `hist` — histogram of a numeric column
 - `spark` — sparkline of a numeric column over time (`--width` glyphs)
-- `scatter` — ASCII scatter plot of two numeric columns
+- `scatter` — scatter plot of two numeric columns; brighter where points crowd
 - `composition` — stacked composition chart (category × period)
 - `box` — box plot (min/Q1/median/Q3/max)
 - `outliers` — flag statistical outliers in a numeric column
 - `heatmap` — density grid (two categorical columns)
-- `timeline` — compact ASCII event timeline
+- `timeline` — compact event timeline
 - `gantt` — Gantt chart with status, progress, milestones
 - `tree` — hierarchical tree from a path column
 - `graph` — flowchart of nodes and links, from one row per link (`--node X` to focus,
-  `--3d` for a view you can turn with the arrow keys; add `--unicode` for finer lines)
+  `--3d` for a lit, turning view: drag to turn, wheel to zoom, click a node to pick it out,
+  `tab` for the next one, `q` to quit; pulses run towards each link's target)
 - `sequence` — messages between participants, in order, from one row per message
 - `kanban` — a board with one column per status and one card per row
 - `sankey` — amounts flowing between nodes, from one row per flow (`--from`/`--to`), or how
@@ -236,7 +238,7 @@ dv examples/expenses.csv spark amount --by date
 dv examples/tasks.csv gantt --start start --end end --label task --status status --progress progress
 dv examples/books.csv tree --path category/status/title
 dv examples/links.csv graph --from source --to target
-dv --unicode examples/links.csv graph --3d
+dv examples/links.csv graph --3d
 dv examples/messages.csv sequence --label message
 dv examples/tasks.csv kanban status --label task
 dv examples/flows.csv sankey --sum amount
@@ -325,8 +327,6 @@ dv examples/expenses.csv alias money
 
 ## Screenshots
 
-Generated with `--unicode`; the default output uses plain ASCII.
-
 ![summary](docs/screenshots/summary.svg)
 ![schema](docs/screenshots/schema.svg)
 ![bar](docs/screenshots/bar.svg)
@@ -398,7 +398,7 @@ directory, then at `~/.dv.yml`. The first file found wins.
 
 ```yaml
 default_limit: 50        # rows when a command has no --limit of its own
-unicode: false           # overridden by --unicode / --ascii
+unicode: true            # overridden by --unicode / --ascii
 date_format: "%Y-%m-%d"  # how dates are displayed
 charts:
   width: 60              # default chart width

@@ -3,12 +3,12 @@ from pathlib import Path
 
 from dv.core.schema import SchemaInfo
 from dv.core.stats import SummaryStats
-from dv.render.theme import ASCII
+from dv.render.theme import UNICODE
 
 
-def _ascii_bar(value: float, max_value: float, width: int = 40) -> str:
-    """Exports are always plain ASCII, regardless of the terminal charset."""
-    return ASCII.bar_of(value, max_value, width)
+def _bar(value: float, max_value: float, width: int = 40) -> str:
+    """Reports are read in a browser or editor, so they do not follow the terminal's charset."""
+    return UNICODE.bar_of(value, max_value, width)
 
 
 def _cell(value) -> str:
@@ -60,7 +60,7 @@ def _bar_md(rows: list[tuple[str, int | float]], title: str, width: int = 40) ->
     lines = [f"### {title}\n\n```text\n"]
     label_width = max(len(str(k)) for k, _ in rows)
     for label, value in rows:
-        bar = _ascii_bar(float(value), float(max_val), width=width)
+        bar = _bar(float(value), float(max_val), width=width)
         val_str = f"{value:.2f}" if isinstance(value, float) else str(value)
         lines.append(f"{str(label).ljust(label_width)}  {bar}  {val_str}\n")
     lines.append("```\n\n")
@@ -158,7 +158,7 @@ def _bar_html(rows: list[tuple[str, int | float]], title: str, width: int = 40) 
     label_width = max(len(str(k)) for k, _ in rows)
     body = []
     for label, value in rows:
-        bar = _ascii_bar(float(value), float(max_val), width=width)
+        bar = _bar(float(value), float(max_val), width=width)
         val_str = f"{value:.2f}" if isinstance(value, float) else str(value)
         body.append(f"{str(label).ljust(label_width)}  {bar}  {val_str}")
     # Pad before escaping: `&lt;` is one glyph on screen, so the columns line up

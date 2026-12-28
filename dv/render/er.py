@@ -52,17 +52,19 @@ def render_er(schema: Schema, graph: Graph, title: str) -> None:
     nodes = graph.nodes
     _, loops, order = _break_loops(nodes, links)
     looped = set(loops)
+    colours = {n: i for i, n in enumerate(nodes)}
     room = (console.width or 80) - 2
     for group in _components(nodes, links):
         part = [n for n in order if n in group]
         own = [link for link in links if link[0] in group and link not in looped]
         for types, keys_only in ((True, False), (False, False), (False, True)):
             canvas = layout(part, own, False, graph.focus,
-                            {n: _body(schema, n, types, keys_only) for n in part})
+                            {n: _body(schema, n, types, keys_only) for n in part}, colours)
             if _size(canvas)[1] <= room:
                 break
         else:
-            canvas = min((layout(part, own, down, graph.focus) for down in (False, True)),
+            canvas = min((layout(part, own, down, graph.focus, group=colours)
+                          for down in (False, True)),
                          key=lambda c: _size(c)[1])
         if _size(canvas)[1] <= room:
             _print(canvas)
