@@ -20,6 +20,7 @@ from dv.core.sql import ident, order_by_agg
 from dv.core.stats import (
     box_stats,
     cross_counts,
+    cross_totals,
     daily_totals,
     numeric_bins,
     scatter_grid,
@@ -28,6 +29,7 @@ from dv.core.stats import (
 from dv.render.box import render_box
 from dv.render.calendar import render_calendar
 from dv.render.charts import render_bar, render_composition, render_scatter, render_sparkline
+from dv.render.city import render_city
 from dv.render.er import render_er
 from dv.render.gantt import render_gantt
 from dv.render.gitgraph import Commit, render_gitgraph
@@ -220,6 +222,21 @@ def heatmap(
     row_col, col_col = require_columns(ds, row_col, col_col)
     render_heatmap(cross_counts(ds, row_col, col_col),
                    title=f"{row_col} {charset().times} {col_col}")
+
+
+@app.command()
+def city(
+    row_col: str = typer.Argument(..., help="Column down the right side (dates become months)"),
+    col_col: str = typer.Argument(..., help="Column along the left side (dates become months)"),
+    sum_col: str | None = typer.Option(None, "--sum", help="Amount column (default: count)"),
+    height: int = typer.Option(30, "--height", min=10),
+):
+    """Show two columns as a wireframe city whose buildings are as tall as the amount."""
+    ds = _ds()
+    row_col, col_col = require_columns(ds, row_col, col_col)
+    [sum_col] = require_numeric(ds, sum_col)
+    render_city(*cross_totals(ds, row_col, col_col, sum_col), height,
+                title=f"{sum_col or 'count'} by {row_col} and {col_col}")
 
 
 @app.command()

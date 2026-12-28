@@ -12,6 +12,8 @@ from dv.core.detect import make_datasource
 from dv.core.er import key_graph, load_schema
 from dv.core.errors import DvError
 from dv.core.flow import OTHER, linked_flow, parts, staged_flow
+from dv.render.city import draw as draw_city
+from dv.render.city import room_for
 from dv.render.gitgraph import Commit, newest_first
 from dv.render.gitgraph import layout as git_layout
 from dv.render.graph import _break_loops, short_name
@@ -392,3 +394,56 @@ def test_er_refuses_what_it_cannot_do(database, tmp_path):
     with pytest.raises(DvError, match="No table 'trip'") as e:
         key_graph(ds, load_schema(ds), 1, 20)
     assert "trips" in e.value.hint
+
+
+# ── city ──────────────────────────────────────────────────────────────────────
+
+def test_buildings_are_as_tall_as_their_amounts():
+    """The first line with a dot is the roof of the only building that is not on the ground."""
+    set_charset(True)
+
+    def roof(amount):
+        # The tallest stands at the front, so the back one is measured beside it.
+        lines = draw_city(["a"], ["x", "y", "z"], {("a", "z"): 100.0, ("a", "x"): amount}, 90, 40)
+        left = [line.plain[:30].strip("\u2800 ") for line in lines]
+        return next(r for r, part in enumerate(left) if part)
+    heights = [roof(v) for v in (1, 25, 50, 75, 100)]
+    steps = [a - b for a, b in pairwise(heights)]
+    assert min(steps) > 0 and max(steps) - min(steps) <= 2, heights
+
+
+def test_every_name_is_shown_and_nothing_leaves_the_canvas():
+    set_charset(True)
+    rng = random.Random(5)
+    for _ in range(150):
+        w, h = rng.randint(50, 160), rng.randint(10, 50)
+        rows = [f"row{i}" for i in range(rng.randint(1, 9))]
+        cols = [f"col{i}" for i in range(rng.randint(1, 9))]
+        if len(rows) + len(cols) > room_for(rows, cols, w, h):
+            continue
+        amounts = {(r, c): rng.choice([0, -5, 1, 40, 900]) for r in rows for c in cols}
+        lines = draw_city(rows, cols, amounts, w, h)
+        text = "\n".join(line.plain for line in lines)
+        assert len(lines) == h and max(line.cell_len for line in lines) <= w
+        assert all(name in text for name in rows + cols), text
+
+
+def test_a_nearer_building_hides_the_one_behind():
+    set_charset(True)
+    tall = {("b", "y"): 100.0}              # stands right in front of a, x
+    assert ([t.plain for t in draw_city(["a", "b"], ["x", "y"], tall | {("a", "x"): 40.0}, 60, 30)]
+            == [t.plain for t in draw_city(["a", "b"], ["x", "y"], tall, 60, 30)])
+    beside = draw_city(["a", "b"], ["x", "y"], tall | {("a", "y"): 40.0}, 60, 30)
+    assert beside != draw_city(["a", "b"], ["x", "y"], tall, 60, 30)
+
+
+def test_city_adds_up_months_and_says_what_it_leaves_out(tmp_path):
+    lines = ["shop,when,sold"]
+    lines += [f"s{i},2026-{m:02}-0{d},{i + 1}" for i in range(30) for m in (11, 12) for d in (1, 2)]
+    lines += ["s3,2026-11-05,-1000", "s4,,7"]
+    file = _csv(tmp_path, "\n".join(lines) + "\n")
+    out = run([str(file), "city", "shop", "when", "--sum", "sold"]).output
+    assert "s29 · 2026-11  60" in out and "2026-12" in out and "(none)" in out
+    assert "No room for the smallest" in out and "s0" in out.split("smallest")[1]
+    assert "above zero" in run([str(_csv(tmp_path, "a,b,n\nx,y,-1\n")), "city", "a", "b",
+                                "--sum", "n"]).output

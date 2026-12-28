@@ -184,3 +184,12 @@ def test_exporters_say_they_have_no_json_form(tmp_path):
     p = _cli("--json", EXPENSES, "export-md", str(tmp_path / "r.md"))
     assert p.returncode == 1
     assert "not supported by 'export-md'" in p.stderr
+
+
+def test_city_gives_every_lot_even_below_zero(tmp_path):
+    src = tmp_path / "d.csv"
+    src.write_text("shop,when,sold\na,2026-01-05,3\na,2026-01-09,-10\nb,2026-02-01,4\nb,,1\n")
+    assert run_json([str(src), "city", "shop", "when", "--sum", "sold"]) == [
+        {"row": "a", "column": "2026-01", "value": -7.0},
+        {"row": "b", "column": "(none)", "value": 1.0},
+        {"row": "b", "column": "2026-02", "value": 4.0}]

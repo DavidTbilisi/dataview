@@ -45,7 +45,7 @@ class Field:
     """One choice of column for a chart."""
 
     name: str
-    kind: str               # number, date, or any
+    kind: str               # number, date, any, or any date (dates first)
     flag: str | None = None         # the option it is passed as; None for a plain argument
     optional: bool = False
 
@@ -61,6 +61,7 @@ CHARTS: list[tuple[str, list[str], list[Field]]] = [
     ("Curve", ["spark"], [Field("of", "number"), Field("along", "date", "--by", optional=True)]),
     ("Scatter", ["scatter"], [Field("across", "number"), Field("up", "number")]),
     ("Heatmap", ["heatmap"], [Field("rows", "any"), Field("columns", "any")]),
+    ("City", ["city"], [Field("rows", "any"), Field("columns", "any date"), _SUM]),
     ("Treemap", ["treemap"], [_BY, _SUM]),
     ("Calendar", ["calendar"], [_DATE, Field("value", "number", "--value", optional=True)]),
     ("Weeks", ["weekmap"], [_DATE, Field("value", "number", "--value", optional=True)]),
@@ -68,7 +69,7 @@ CHARTS: list[tuple[str, list[str], list[Field]]] = [
     ("Graph 3D", ["graph", "--3d"], [Field("from", "any", "--from"), Field("to", "any", "--to")]),
 ]
 # Charts whose height is a setting rather than a result: rows needed around them.
-_FRAMED = {"scatter": 10, "treemap": 8}
+_FRAMED = {"scatter": 10, "treemap": 8, "city": 7}
 
 HELP = """
   Everywhere
@@ -267,11 +268,13 @@ class Tui:
 
     def choices(self, f: Field) -> list[str | None]:
         """The columns a field can take, the likeliest first."""
-        fitting = [c for c in self.columns if f.kind == "any" or _KIND.get(c.inferred_type)
+        fitting = [c for c in self.columns if f.kind.startswith("any") or _KIND.get(c.inferred_type)
                    == f.kind]
-        if f.kind == "any":         # what repeats makes better groups than what does not
+        if f.kind.startswith("any"):        # what repeats makes better groups than what does not
             fitting.sort(key=lambda c: not (2 <= c.unique <= 30 and c.unique < self.total
                                             and _KIND.get(c.inferred_type) is None))
+            if f.kind != "any":
+                fitting.sort(key=lambda c: _KIND.get(c.inferred_type) != "date")
         elif f.kind == "number":    # measures before counters and identifiers
             fitting.sort(key=lambda c: c.unique == self.total and c.inferred_type == "integer")
         names: list[str | None] = [c.name for c in fitting]
@@ -283,7 +286,7 @@ class Tui:
         if (chart, i) in self.picked and self.picked[chart, i] in options:
             return self.picked[chart, i]
         # Two fields that take the same columns start on different ones.
-        used = [self.value(chart, k) for k in range(i) if fields[k].kind == fields[i].kind]
+        used = [self.value(chart, k) for k in range(i) if fields[k].kind[:3] == fields[i].kind[:3]]
         return next((o for o in options if o not in used), options[0] if options else None)
 
     def cycle(self, i: int, step: int) -> None:

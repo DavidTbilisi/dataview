@@ -170,6 +170,14 @@ dv examples/expenses.csv heatmap category method
 
 ![heatmap](screenshots/heatmap.svg)
 
+### city
+
+```bash
+dv examples/expenses.csv city category date --sum amount
+```
+
+![city](screenshots/city.svg)
+
 ### timeline
 
 ```bash

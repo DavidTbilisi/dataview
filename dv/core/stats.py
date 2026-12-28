@@ -293,6 +293,30 @@ def cross_counts(ds: DataSource, row_col: str, col_col: str) -> list[tuple[str, 
     ]
 
 
+def cross_totals(ds: DataSource, row_col: str, col_col: str, value_col: str | None = None,
+                 ) -> tuple[list[tuple[str, str, float]], list[str], list[str]]:
+    """Row/column/amount triples, and each side's names in order; dates become months.
+
+    Months stay in order of time; anything else goes from the largest total down.
+    """
+    conn = get_connection(ds)
+    kinds = {c.name: c.inferred_type for c in get_schema(ds).columns}
+    dated = [kinds.get(col) in ("date", "datetime") for col in (row_col, col_col)]
+    a, b = (f"coalesce(strftime({ident(col)}::TIMESTAMP, '%Y-%m'), '(none)')" if is_date else
+            f"coalesce({ident(col)}::VARCHAR, '(none)')"
+            for col, is_date in zip((row_col, col_col), dated, strict=True))
+    amount = f"coalesce(sum({ident(value_col)}), 0)::DOUBLE" if value_col else "count(*)"
+    cells = conn.execute(f"SELECT {a}, {b}, {amount} FROM {ident(ds.table_name)} "
+                         "GROUP BY 1, 2 ORDER BY 1, 2").fetchall()
+    sides = []
+    for i, is_date in enumerate(dated):
+        totals: dict[str, float] = {}
+        for cell in cells:
+            totals[cell[i]] = totals.get(cell[i], 0) + cell[2]
+        sides.append(sorted(totals) if is_date else sorted(totals, key=lambda k: (-totals[k], k)))
+    return cells, *sides
+
+
 def daily_totals(
     ds: DataSource,
     date_col: str,

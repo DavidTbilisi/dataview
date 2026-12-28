@@ -65,6 +65,7 @@ CASES: list[tuple[str, str, list[str]]] = [
     ("box",             EXPENSES, ["box", "amount"]),
     ("outliers",        EXPENSES, ["outliers", "amount"]),
     ("heatmap",         EXPENSES, ["heatmap", "category", "method"]),
+    ("city",            EXPENSES, ["city", "category", "date", "--sum", "amount"]),
     ("timeline",        TASKS,    ["timeline", "--start", "start", "--end", "end",
                                    "--label", "task"]),
     ("gantt",           TASKS,    ["gantt", "--start", "start", "--end", "end", "--label", "task",

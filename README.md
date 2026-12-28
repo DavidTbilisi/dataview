@@ -229,6 +229,8 @@ dv examples/expenses.csv top category --by amount
 - `box` — box plot (min/Q1/median/Q3/max)
 - `outliers` — flag statistical outliers in a numeric column
 - `heatmap` — density grid (two categorical columns)
+- `city` — two columns as a wireframe city, each building as tall as its amount; dates become
+  months. Front buildings can hide others: `pivot` prints the same numbers
 - `timeline` — compact event timeline
 - `gantt` — Gantt chart with status, progress, milestones
 - `tree` — hierarchical tree from a path column
@@ -253,6 +255,7 @@ dv examples/expenses.csv top category --by amount
 ```bash
 dv examples/expenses.csv bar category
 dv examples/expenses.csv hist amount --bins 12
+dv examples/expenses.csv city category date --sum amount
 dv examples/expenses.csv spark amount --by date
 dv examples/tasks.csv gantt --start start --end end --label task --status status --progress progress
 dv examples/books.csv tree --path category/status/title
@@ -351,6 +354,7 @@ dv examples/expenses.csv alias money
 ![bar](docs/screenshots/bar.svg)
 ![hist](docs/screenshots/hist.svg)
 ![heatmap](docs/screenshots/heatmap.svg)
+![city](docs/screenshots/city.svg)
 ![gantt](docs/screenshots/gantt.svg)
 ![weekmap](docs/screenshots/weekmap.svg)
 ![money-report](docs/screenshots/money_report.svg)
