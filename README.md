@@ -221,6 +221,10 @@ dv examples/expenses.csv top category --by amount
 - `treemap` — parts of a whole as tiles, by one column or a column within another
 - `radar` — compare a few items across 3 to 12 numeric columns; each axis ends at its own
   largest value unless `--max` sets one end for all
+- `quadrant` — items in four zones by two numbers, split at the medians (`--split-x`,
+  `--split-y`) and named with `--zones`
+- `journey` — steps in order and how each one went, as a path along a scale
+- `gitgraph` — commits with lines to their parents, from one row per commit
 - `er` — tables and foreign keys of a SQLite or DuckDB file; each arrow points at the table
   the key refers to (`--table X` before the file to draw only what surrounds X)
 - `calendar` — monthly calendar heatmap
@@ -239,7 +243,17 @@ dv examples/flows.csv sankey --sum amount
 dv examples/money.csv sankey account category --sum amount
 dv examples/books.csv treemap category title --sum pages
 dv examples/scores.csv radar student math physics history art music
+dv examples/ideas.csv quadrant effort value --label idea --zones "Do now,Plan,Maybe,Avoid"
+dv examples/journey.csv journey --section section --who who
+dv examples/commits.csv gitgraph --label message --refs refs
 dv examples/shop.db er
+```
+
+To draw a real repository, pipe its log in:
+
+```bash
+(printf 'commit\tparents\trefs\tmessage\n'; git log --all --format='%h%x09%p%x09%D%x09%s') |
+  dv --format tsv - gitgraph --label message --refs refs
 ```
 
 ### Time analysis

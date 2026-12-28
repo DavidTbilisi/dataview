@@ -32,6 +32,9 @@ LINKS    = "examples/links.csv"
 MESSAGES = "examples/messages.csv"
 FLOWS    = "examples/flows.csv"
 SCORES   = "examples/scores.csv"
+IDEAS    = "examples/ideas.csv"
+JOURNEY  = "examples/journey.csv"
+COMMITS  = "examples/commits.csv"
 SHOP     = "examples/shop.db"
 EXPENSES_ABS = str(Path(EXPENSES).resolve())
 
@@ -71,6 +74,9 @@ CASES: list[tuple[str, str, list[str]]] = [
     ("treemap",         BOOKS,    ["treemap", "category", "title", "--sum", "pages"]),
     ("radar",           SCORES,   ["radar", "student", "math", "physics", "history", "art",
                                    "music"]),
+    ("quadrant",        IDEAS,    ["quadrant", "effort", "value", "--label", "idea"]),
+    ("journey",         JOURNEY,  ["journey", "--section", "section", "--who", "who"]),
+    ("gitgraph",        COMMITS,  ["gitgraph", "--label", "message", "--refs", "refs"]),
     ("er",              SHOP,     ["er"]),
     ("calendar",        EXPENSES, ["calendar", "--date", "date", "--value", "amount"]),
     # timeseries

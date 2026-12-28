@@ -241,6 +241,30 @@ dv --unicode examples/scores.csv radar student math physics history art music
 
 ![radar](screenshots/radar.svg)
 
+### quadrant
+
+```bash
+dv --unicode examples/ideas.csv quadrant effort value --label idea
+```
+
+![quadrant](screenshots/quadrant.svg)
+
+### journey
+
+```bash
+dv --unicode examples/journey.csv journey --section section --who who
+```
+
+![journey](screenshots/journey.svg)
+
+### gitgraph
+
+```bash
+dv --unicode examples/commits.csv gitgraph --label message --refs refs
+```
+
+![gitgraph](screenshots/gitgraph.svg)
+
 ### er
 
 ```bash

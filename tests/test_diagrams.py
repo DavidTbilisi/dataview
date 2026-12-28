@@ -12,8 +12,14 @@ from dv.core.detect import make_datasource
 from dv.core.er import key_graph, load_schema
 from dv.core.errors import DvError
 from dv.core.flow import OTHER, linked_flow, parts, staged_flow
+from dv.render.gitgraph import Commit, newest_first
+from dv.render.gitgraph import layout as git_layout
 from dv.render.graph import _break_loops, short_name
+from dv.render.journey import draw as draw_journey
+from dv.render.journey import scale
 from dv.render.kanban import board_order
+from dv.render.quadrant import draw as draw_quadrant
+from dv.render.quadrant import zone
 from dv.render.radar import corner
 from dv.render.radar import draw as draw_radar
 from dv.render.sankey import arrange, build, path
@@ -191,6 +197,129 @@ def test_radar_averages_and_refuses(tmp_path):
         runner.invoke(app, [file, "radar", "n", "a", "b", "c"], catch_exceptions=False)
     with pytest.raises(DvError, match="3 to 12"):
         runner.invoke(app, [file, "radar", "n", "a", "b"], catch_exceptions=False)
+
+
+# ── gitgraph ──────────────────────────────────────────────────────────────────
+
+LEFT, RIGHT, UP, DOWN = 1, 2, 4, 8
+
+
+def _parents_reached(rows, start: int) -> set[str]:
+    """Follow the lines down from the commit on row `start`, as a reader would."""
+    found, todo = set(), [(start + 1, rows[start].lane)]
+    while todo:
+        r, lane = todo.pop()
+        if r == len(rows):
+            continue
+        row = rows[r]
+        if row.commit and row.lane == lane:
+            found.add(row.commit.id)
+            continue
+        sides = row.cells.get(lane, 0)
+        if not sides & UP:
+            continue
+        if sides & DOWN:
+            todo.append((r + 1, lane))
+        # A line only turns aside just below its commit, or where its lane ends.
+        if r == start + 1 or not sides & DOWN:
+            for step, out, back in ((-1, LEFT, RIGHT), (1, RIGHT, LEFT)):
+                at = lane
+                while sides & out:
+                    gap = at if step > 0 else at - 1
+                    if gap not in row.across:
+                        break
+                    at += step
+                    there = row.cells.get(at, 0)
+                    if there & back:            # else it passes under another lane
+                        if there & DOWN:
+                            todo.append((r + 1, at))
+                        if not there & out:
+                            break
+    return found
+
+
+def test_lines_lead_to_exactly_the_parents():
+    rng = random.Random(9)
+    for _ in range(300):
+        n = rng.randint(1, 16)
+        commits = [Commit(f"c{i}", [f"c{p}" for p in rng.sample(
+            range(i + 1, n), min(n - i - 1, rng.choice([0, 1, 1, 1, 2, 3])))]) for i in range(n)]
+        rows = git_layout(newest_first(commits))
+        assert [r.commit.id for r in rows if r.commit] == [c.id for c in commits]
+        for i, row in enumerate(rows):
+            if row.commit:
+                assert _parents_reached(rows, i) == set(row.commit.parents), commits
+
+
+def test_commits_come_newest_first():
+    old_first = [Commit("a", []), Commit("b", ["a"]), Commit("c", ["a"]), Commit("d", ["b", "c"])]
+    assert [c.id for c in newest_first(old_first)] == ["d", "c", "b", "a"]
+    with pytest.raises(DvError, match="own ancestors"):
+        newest_first([Commit("a", ["b"]), Commit("b", ["a"])])
+
+
+def test_gitgraph_says_what_is_left_out(tmp_path):
+    file = str(_csv(tmp_path, "commit,parents\nc,b\nb,a\na,gone\n"))
+    out = run([file, "gitgraph", "--limit", "2"]).output
+    assert "2 newest of 3 commits" in out and "1 parents are not in the file" in out
+
+
+# ── journey ───────────────────────────────────────────────────────────────────
+
+def test_the_path_visits_every_score():
+    rng = random.Random(2)
+    for _ in range(100):
+        steps = [(f"s{i // 3}", f"task {i}", float(rng.randint(1, 5)), "")
+                 for i in range(rng.randint(1, 12))]
+        lines = [t.plain for t in draw_journey(steps, 41)]
+        lead = lines[0].index("1")
+        before = None
+        for _, task, score, _ in steps:
+            line = next(x for x in lines if f"{task} " in x)
+            at = lead + int(score - 1) * 10
+            assert line[at] == "o"
+            if before not in (None, at):
+                assert line[before] == "+"
+                assert set(line[min(before, at) + 1:max(before, at)]) == {"-"}
+            before = at
+
+
+def test_journey_scale_fits_the_scores():
+    assert scale([2, 4]) == (1, 5)
+    assert scale([0, 7]) == (0, 7)
+    assert scale([-3, 2]) == (-3, 2)
+    assert scale([0, 0]) == (0, 1)
+
+
+# ── quadrant ──────────────────────────────────────────────────────────────────
+
+def test_points_fall_in_their_zone_of_the_drawing():
+    rng = random.Random(4)
+    for _ in range(100):
+        items = [(f"item{i}", rng.uniform(0, 10), rng.uniform(0, 10))
+                 for i in range(rng.randint(1, 15))]
+        lines = [t.plain for t in draw_quadrant(items, (5, 5), list("abcd"), 70, 21)]
+        level = next(i for i, x in enumerate(lines[1:20], 1) if "+-" in x)
+        middle = lines[0].index("+", lines[0].index("+") + 1)
+        drawn = {zone((ch, c >= middle, r <= level), (1, 1))
+                 for r, x in enumerate(lines[:21]) for c, ch in enumerate(x) if ch == "o"}
+        assert drawn == {zone(i, (5, 5)) for i in items}
+        text = "\n".join(lines)
+        for name, *_ in items:              # a name is whole or absent, never overwritten
+            if name != "item1":             # which is also in item10
+                assert text.count(name) == text.count(f" {name} ") <= 1
+
+
+def test_quadrant_splits_at_the_median_or_where_told(tmp_path):
+    file = str(_csv(tmp_path, "n,x,y\na,1,1\nb,2,9\nc,9,2\nd,,5\n"))
+    out = run([file, "quadrant", "x", "y", "--label", "n", "--zones", "A,B,C,D"]).output
+    assert "Split at x 2 and y 2." in out
+    assert "B (2)  b, c" in out and "C (1)  a" in out
+    out = run([file, "quadrant", "x", "y", "--label", "n", "--split-x", "5"]).output
+    assert "low x, high y (1)  b" in out
+    with pytest.raises(DvError, match="four names"):
+        runner.invoke(app, [file, "quadrant", "x", "y", "--label", "n", "--zones", "A"],
+                      catch_exceptions=False)
 
 
 # ── er ────────────────────────────────────────────────────────────────────────

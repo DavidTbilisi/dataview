@@ -30,11 +30,14 @@ from dv.render.calendar import render_calendar
 from dv.render.charts import render_bar, render_composition, render_scatter, render_sparkline
 from dv.render.er import render_er
 from dv.render.gantt import render_gantt
+from dv.render.gitgraph import Commit, render_gitgraph
 from dv.render.graph import render_graph
 from dv.render.graph3d import render_graph3d
 from dv.render.heatmap import render_heatmap
 from dv.render.histogram import render_histogram
+from dv.render.journey import render_journey
 from dv.render.kanban import render_kanban
+from dv.render.quadrant import render_quadrant
 from dv.render.radar import render_radar
 from dv.render.sankey import render_sankey
 from dv.render.sequence import render_sequence
@@ -411,6 +414,79 @@ def radar(
     """, [min(max(1, limit_or_default(limit, 4)), 26)]).fetchall()
     render_radar([(r[0], list(r[1:-1])) for r in rows], axes, total=rows[0][-1] if rows else 0,
                  top=top, height=height, title=f"{label}: {', '.join(axes)}")
+
+
+@app.command()
+def quadrant(
+    x: str = typer.Argument(..., help="Numeric column for left to right"),
+    y: str = typer.Argument(..., help="Numeric column for bottom to top"),
+    label: str = typer.Option(..., "--label", help="Column naming each item"),
+    split_x: float | None = typer.Option(None, "--split-x", help="Default: the median"),
+    split_y: float | None = typer.Option(None, "--split-y", help="Default: the median"),
+    zones: str | None = typer.Option(None, "--zones", help=(
+        "Four names, comma-separated: top left, top right, bottom left, bottom right")),
+    limit: int | None = typer.Option(None, "--limit", "-l", help="Most items to place"),
+    height: int = typer.Option(20, "--height", min=9),
+):
+    """Place items in four zones by two numeric columns."""
+    ds = _ds()
+    [label] = require_columns(ds, label)
+    x, y = require_numeric(ds, x, y)
+    names = [z.strip() for z in zones.split(",")] if zones else None
+    if names and len(names) != 4:
+        raise DvError(f"--zones needs four names, got {len(names)}",
+                      hint='Try: --zones "Do now,Plan,Maybe,Avoid"')
+    conn = get_connection(ds)
+    known = f"FROM data WHERE {ident(x)} IS NOT NULL AND {ident(y)} IS NOT NULL"
+    total, mid_x, mid_y = conn.execute(
+        f"SELECT count(*), median({ident(x)})::DOUBLE, median({ident(y)})::DOUBLE {known}"
+    ).fetchone()
+    items = conn.execute(
+        f"SELECT coalesce({ident(label)}::VARCHAR, '(none)'), {ident(x)}::DOUBLE, "
+        f"{ident(y)}::DOUBLE {known} ORDER BY rowid LIMIT {limit_or_default(limit, 40)}").fetchall()
+    split = (mid_x if split_x is None else split_x, mid_y if split_y is None else split_y)
+    render_quadrant(items, split, x, y, names, total, height)
+
+
+@app.command()
+def journey(
+    label: str = typer.Option("task", "--label", help="Column naming each step"),
+    score: str = typer.Option("score", "--score", help="Numeric column: how it went"),
+    part: str | None = typer.Option(None, "--section", help="Column grouping the steps"),
+    who: str | None = typer.Option(None, "--who", help="Column naming who took part"),
+    limit: int | None = typer.Option(None, "--limit", "-l", help="Most steps to draw"),
+):
+    """Follow steps in order and how each one went, from one row per step."""
+    ds = _ds()
+    label, part, who = require_columns(ds, label, part, who)
+    [score] = require_numeric(ds, score)
+    text = [f"coalesce({ident(c)}::VARCHAR, '')" if c else "''" for c in (part, label, who)]
+    rows = get_connection(ds).execute(f"""
+        SELECT {text[0]}, {text[1]}, {ident(score)}::DOUBLE, {text[2]}, count(*) OVER ()
+        FROM data WHERE {ident(score)} IS NOT NULL
+        ORDER BY rowid LIMIT {limit_or_default(limit, 40)}
+    """).fetchall()
+    render_journey([r[:4] for r in rows], rows[0][4] if rows else 0, title=f"{score} by {label}")
+
+
+@app.command()
+def gitgraph(
+    commit: str = typer.Option("commit", "--id", help="Column with each commit's id"),
+    parents: str = typer.Option("parents", "--parents", help="Column with its parents' ids, "
+                                                             "separated by spaces"),
+    label: str | None = typer.Option(None, "--label", help="Column with the message"),
+    refs: str | None = typer.Option(None, "--refs", help="Column with branch or tag names"),
+    limit: int | None = typer.Option(None, "--limit", "-l", help="Most commits to draw"),
+):
+    """Draw commits with lines to their parents, newest first."""
+    ds = _ds()
+    commit, parents, label, refs = require_columns(ds, commit, parents, label, refs)
+    text = [f"coalesce({ident(c)}::VARCHAR, '')" if c else "''" for c in (parents, refs, label)]
+    rows = get_connection(ds).execute(
+        f"SELECT {ident(commit)}::VARCHAR, {', '.join(text)} FROM data "
+        f"WHERE {ident(commit)} IS NOT NULL ORDER BY rowid").fetchall()
+    commits = {r[0]: Commit(r[0], r[1].split(), r[2], r[3]) for r in rows}
+    render_gitgraph(list(commits.values()), limit_or_default(limit, 40), title="commits")
 
 
 @app.command()

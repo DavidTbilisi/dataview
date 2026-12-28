@@ -1,0 +1,10 @@
+commit,parents,refs,message
+h9,h8 h7,main,Merge export
+h8,h6,,Fix rounding
+h7,h5,export,Export to HTML
+h6,h4 h3,v1.0,Merge charts
+h5,h4,,Export to Markdown
+h4,h2,,Add summary
+h3,h1,charts,Draw bar charts
+h2,h1,,Read CSV files
+h1,,,First commit
