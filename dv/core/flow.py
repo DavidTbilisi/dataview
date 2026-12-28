@@ -1,4 +1,4 @@
-"""Amounts flowing between nodes, for a Sankey diagram."""
+"""Amounts flowing between nodes or split by columns, for sankey and treemap."""
 
 from dataclasses import dataclass
 
@@ -39,6 +39,27 @@ def staged_flow(ds: DataSource, stages: list[str], value: str | None, limit: int
     Each column keeps its `limit` largest names; the rest become "(other)", so
     every stage still adds up to the whole.
     """
+    conn = _split(ds, stages, value, limit)
+    links = []
+    for i in range(len(stages) - 1):
+        links += [((i, a), (i + 1, b), n) for a, b, n in conn.execute(
+            f"SELECT s{i}, s{i + 1}, sum(v) AS n FROM _dv_stages "
+            f"GROUP BY 1, 2 ORDER BY n DESC, 1, 2").fetchall()]
+    return Flow(links, len(links), _skipped(conn, value))
+
+
+def parts(ds: DataSource, levels: list[str], value: str | None,
+          limit: int) -> tuple[list[tuple], int]:
+    """(name at each level..., amount), largest first, and the rows left out."""
+    conn = _split(ds, levels, value, limit)
+    names = ", ".join(f"s{i}" for i in range(len(levels)))
+    rows = conn.execute(f"SELECT {names}, sum(v) AS n FROM _dv_stages "
+                        f"GROUP BY {names} ORDER BY n DESC, {names}").fetchall()
+    return rows, _skipped(conn, value)
+
+
+def _split(ds: DataSource, stages: list[str], value: str | None, limit: int):
+    """Put the rows in `_dv_stages`, with each column's smaller names merged."""
     conn = get_connection(ds)
     v = _amount(value)
     picked = []
@@ -50,12 +71,7 @@ def staged_flow(ds: DataSource, stages: list[str], value: str | None, limit: int
             f"THEN {name} ELSE '{OTHER}' END AS s{i}")
     conn.execute(f"CREATE OR REPLACE TEMP TABLE _dv_stages AS "
                  f"SELECT {', '.join(picked)}, {v} AS v FROM data WHERE {v} > 0")
-    links = []
-    for i in range(len(stages) - 1):
-        links += [((i, a), (i + 1, b), n) for a, b, n in conn.execute(
-            f"SELECT s{i}, s{i + 1}, sum(v) AS n FROM _dv_stages "
-            f"GROUP BY 1, 2 ORDER BY n DESC, 1, 2").fetchall()]
-    return Flow(links, len(links), _skipped(conn, value))
+    return conn
 
 
 def _skipped(conn, value: str | None) -> int:

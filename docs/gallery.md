@@ -225,6 +225,22 @@ dv --unicode examples/flows.csv sankey --sum amount
 
 ![sankey](screenshots/sankey.svg)
 
+### treemap
+
+```bash
+dv --unicode examples/books.csv treemap category title --sum pages
+```
+
+![treemap](screenshots/treemap.svg)
+
+### radar
+
+```bash
+dv --unicode examples/scores.csv radar student math physics history art music
+```
+
+![radar](screenshots/radar.svg)
+
 ### er
 
 ```bash

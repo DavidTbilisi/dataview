@@ -11,12 +11,16 @@ import pytest
 from dv.core.detect import make_datasource
 from dv.core.er import key_graph, load_schema
 from dv.core.errors import DvError
-from dv.core.flow import OTHER, linked_flow, staged_flow
+from dv.core.flow import OTHER, linked_flow, parts, staged_flow
 from dv.render.graph import _break_loops, short_name
 from dv.render.kanban import board_order
+from dv.render.radar import corner
+from dv.render.radar import draw as draw_radar
 from dv.render.sankey import arrange, build, path
 from dv.render.sequence import columns, draw
-from tests.test_cli import run
+from dv.render.treemap import draw as draw_tiles
+from dv.render.treemap import tile
+from tests.test_cli import app, run, runner
 
 
 def _csv(tmp_path, text):
@@ -127,6 +131,66 @@ def test_linked_flow_sums_repeats_and_keeps_the_largest(tmp_path):
 def test_sankey_lists_loops(tmp_path):
     out = run([str(_csv(tmp_path, "source,target\na,b\nb,a\nc,c\n")), "sankey"]).output
     assert "loops back" in out and "c -> c  1" in out
+
+
+# ── treemap ───────────────────────────────────────────────────────────────────
+
+def test_tiles_cover_the_area_in_proportion():
+    rng = random.Random(11)
+    for _ in range(200):
+        values = sorted((rng.choice([1, 7, 30, 200]) for _ in range(rng.randint(1, 25))),
+                        reverse=True)
+        w, h = rng.randint(20, 120), rng.randint(8, 40)
+        rects = tile(values, (3, 5, 3 + h, 5 + w))
+        covered = [(r, c) for t, le, b, ri in rects for r in range(t, b) for c in range(le, ri)]
+        assert len(covered) == len(set(covered)) == w * h
+        assert min(covered) == (3, 5) and max(covered) == (2 + h, 4 + w)
+        for v, (t, le, b, ri) in zip(values, rects, strict=True):
+            # Lines fall on whole characters, so each side can be off by one.
+            true = v / sum(values) * w * h
+            assert abs((b - t) * (ri - le) - true) <= (b - t) + (ri - le) + 1
+
+
+def test_every_part_is_named_in_the_drawing_or_below_it():
+    groups = [("big", 100.0, [("one", 90.0), ("two", 9.0), ("tiny", 1.0)]), ("small", 1.0, [])]
+    lines, unnamed = draw_tiles(groups, 60, 16)
+    text = "\n".join(line.plain for line in lines)
+    left = {n for n, _ in unnamed}
+    for name, full in (("big", "big"), ("one", "big / one"), ("two", "big / two"),
+                       ("tiny", "big / tiny"), ("small", "small")):
+        assert (name in text) != (full in left)
+    assert "one" in text and "small" in left
+
+
+def test_parts_add_up(tmp_path):
+    ds = make_datasource(_csv(tmp_path, "a,b,v\nx,p,10\nx,q,5\ny,p,1\nz,p,2\nz,p,-3\nz,q,\n"))
+    rows, skipped = parts(ds, ["a", "b"], "v", limit=2)
+    assert rows == [("x", "p", 10), ("x", "q", 5), ("z", "p", 2), (OTHER, "p", 1)]
+    assert skipped == 2
+
+
+# ── radar ─────────────────────────────────────────────────────────────────────
+
+def test_corners_stand_at_their_share_of_each_axis():
+    values, ends = [10.0, 5.0, 0.0, 20.0], [10.0, 10.0, 10.0, 20.0]
+    lines = [t.plain[2:] for t in draw_radar([("x", values)], ends, list("nesw"), 60, 21)]
+    marks = {(r, c) for r, line in enumerate(lines) for c, ch in enumerate(line) if ch == "A"}
+    assert marks == {(int(y // 4), int(x // 2)) for x, y in (
+        corner(i, 4, v / e, 60, 21) for i, (v, e) in enumerate(zip(values, ends, strict=True)))}
+    centre = corner(0, 4, 0, 60, 21)
+    assert centre[1] - corner(0, 4, 1, 60, 21)[1] == corner(1, 4, 1, 60, 21)[0] - centre[0]
+
+
+def test_radar_averages_and_refuses(tmp_path):
+    file = str(_csv(tmp_path, "n,a,b,c\nx,1,2,3\nx,3,2,\ny,-1,0,0\n"))
+    out = run([file, "radar", "n", "a", "b", "c", "--limit", "1"]).output
+    assert "a 2" in out and "First 1 of 2" in out
+    out = run([file, "radar", "n", "a", "b", "c", "--limit", "1", "--max", "10"]).output
+    assert "a 10" in out and "c 10" in out
+    with pytest.raises(DvError, match="negative"):
+        runner.invoke(app, [file, "radar", "n", "a", "b", "c"], catch_exceptions=False)
+    with pytest.raises(DvError, match="3 to 12"):
+        runner.invoke(app, [file, "radar", "n", "a", "b"], catch_exceptions=False)
 
 
 # ── er ────────────────────────────────────────────────────────────────────────

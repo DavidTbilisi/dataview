@@ -13,9 +13,9 @@ from dv.app import (
 )
 from dv.core.er import key_graph, load_schema
 from dv.core.errors import DvError
-from dv.core.flow import linked_flow, staged_flow
+from dv.core.flow import linked_flow, parts, staged_flow
 from dv.core.graph import load_graph
-from dv.core.query import require_columns, require_numeric, run_query
+from dv.core.query import get_connection, require_columns, require_numeric, run_query
 from dv.core.sql import ident, order_by_agg
 from dv.core.stats import (
     box_stats,
@@ -35,12 +35,14 @@ from dv.render.graph3d import render_graph3d
 from dv.render.heatmap import render_heatmap
 from dv.render.histogram import render_histogram
 from dv.render.kanban import render_kanban
+from dv.render.radar import render_radar
 from dv.render.sankey import render_sankey
 from dv.render.sequence import render_sequence
 from dv.render.table import render_table
 from dv.render.theme import charset, console
 from dv.render.timeline import render_timeline
 from dv.render.tree import render_tree
+from dv.render.treemap import render_treemap
 
 
 @app.command()
@@ -365,6 +367,50 @@ def sankey(
     else:
         flow = linked_flow(ds, *names, sum_col, limit_or_default(limit, 30))
     render_sankey(flow, title=f"{sum_col or 'count'}: {f' {charset().arrow} '.join(names)}")
+
+
+@app.command()
+def treemap(
+    levels: list[str] = typer.Argument(..., help="Column to split by, and one to split those by"),
+    sum_col: str | None = typer.Option(None, "--sum", help="Amount column (default: count)"),
+    limit: int | None = typer.Option(None, "--limit", "-l", help="Most names per column"),
+    height: int = typer.Option(24, "--height", min=6),
+):
+    """Show parts of a whole as tiles whose area is the amount."""
+    ds = _ds()
+    if len(levels) > 2:
+        raise DvError("treemap takes one or two columns",
+                      hint="For more levels use sankey or tree.")
+    levels = require_columns(ds, *levels)
+    [sum_col] = require_numeric(ds, sum_col)
+    rows, skipped = parts(ds, levels, sum_col, limit_or_default(limit, 20))
+    render_treemap(rows, levels, skipped, height,
+                   title=f"{sum_col or 'count'} by {' / '.join(levels)}")
+
+
+@app.command()
+def radar(
+    label: str = typer.Argument(..., help="Column naming each shape"),
+    axes: list[str] = typer.Argument(..., help="Three to twelve numeric columns"),
+    limit: int | None = typer.Option(None, "--limit", "-l", help="Most shapes to draw"),
+    top: float | None = typer.Option(None, "--max", help=(
+        "Where every axis ends (default: the largest value on each)")),
+    height: int = typer.Option(21, "--height", min=9),
+):
+    """Compare a few items across several numeric columns (averaged per item)."""
+    ds = _ds()
+    [label] = require_columns(ds, label)
+    axes = require_numeric(ds, *axes)
+    if not 3 <= len(axes) <= 12:
+        raise DvError(f"radar needs 3 to 12 numeric columns, got {len(axes)}",
+                      hint="Try: dv <file> radar name col1 col2 col3")
+    means = ", ".join(f"avg({ident(a)})::DOUBLE" for a in axes)
+    rows = get_connection(ds).execute(f"""
+        SELECT {ident(label)}::VARCHAR, {means}, count(*) OVER () FROM data
+        WHERE {ident(label)} IS NOT NULL GROUP BY 1 ORDER BY min(rowid) LIMIT ?
+    """, [min(max(1, limit_or_default(limit, 4)), 26)]).fetchall()
+    render_radar([(r[0], list(r[1:-1])) for r in rows], axes, total=rows[0][-1] if rows else 0,
+                 top=top, height=height, title=f"{label}: {', '.join(axes)}")
 
 
 @app.command()

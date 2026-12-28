@@ -31,6 +31,7 @@ SESSIONS = "examples/sessions.csv"
 LINKS    = "examples/links.csv"
 MESSAGES = "examples/messages.csv"
 FLOWS    = "examples/flows.csv"
+SCORES   = "examples/scores.csv"
 SHOP     = "examples/shop.db"
 EXPENSES_ABS = str(Path(EXPENSES).resolve())
 
@@ -67,6 +68,9 @@ CASES: list[tuple[str, str, list[str]]] = [
     ("sequence",        MESSAGES, ["sequence", "--label", "message"]),
     ("kanban",          TASKS,    ["kanban", "status", "--label", "task"]),
     ("sankey",          FLOWS,    ["sankey", "--sum", "amount"]),
+    ("treemap",         BOOKS,    ["treemap", "category", "title", "--sum", "pages"]),
+    ("radar",           SCORES,   ["radar", "student", "math", "physics", "history", "art",
+                                   "music"]),
     ("er",              SHOP,     ["er"]),
     ("calendar",        EXPENSES, ["calendar", "--date", "date", "--value", "amount"]),
     # timeseries

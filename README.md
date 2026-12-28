@@ -218,6 +218,9 @@ dv examples/expenses.csv top category --by amount
 - `kanban` — a board with one column per status and one card per row
 - `sankey` — amounts flowing between nodes, from one row per flow (`--from`/`--to`), or how
   rows split across columns you name in turn
+- `treemap` — parts of a whole as tiles, by one column or a column within another
+- `radar` — compare a few items across 3 to 12 numeric columns; each axis ends at its own
+  largest value unless `--max` sets one end for all
 - `er` — tables and foreign keys of a SQLite or DuckDB file; each arrow points at the table
   the key refers to (`--table X` before the file to draw only what surrounds X)
 - `calendar` — monthly calendar heatmap
@@ -234,6 +237,8 @@ dv examples/messages.csv sequence --label message
 dv examples/tasks.csv kanban status --label task
 dv examples/flows.csv sankey --sum amount
 dv examples/money.csv sankey account category --sum amount
+dv examples/books.csv treemap category title --sum pages
+dv examples/scores.csv radar student math physics history art music
 dv examples/shop.db er
 ```
 
