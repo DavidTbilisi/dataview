@@ -214,6 +214,12 @@ dv examples/expenses.csv top category --by amount
 - `tree` — hierarchical tree from a path column
 - `graph` — flowchart of nodes and links, from one row per link (`--node X` to focus,
   `--3d` for a view you can turn with the arrow keys; add `--unicode` for finer lines)
+- `sequence` — messages between participants, in order, from one row per message
+- `kanban` — a board with one column per status and one card per row
+- `sankey` — amounts flowing between nodes, from one row per flow (`--from`/`--to`), or how
+  rows split across columns you name in turn
+- `er` — tables and foreign keys of a SQLite or DuckDB file; each arrow points at the table
+  the key refers to (`--table X` before the file to draw only what surrounds X)
 - `calendar` — monthly calendar heatmap
 
 ```bash
@@ -224,6 +230,11 @@ dv examples/tasks.csv gantt --start start --end end --label task --status status
 dv examples/books.csv tree --path category/status/title
 dv examples/links.csv graph --from source --to target
 dv --unicode examples/links.csv graph --3d
+dv examples/messages.csv sequence --label message
+dv examples/tasks.csv kanban status --label task
+dv examples/flows.csv sankey --sum amount
+dv examples/money.csv sankey account category --sum amount
+dv examples/shop.db er
 ```
 
 ### Time analysis

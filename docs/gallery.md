@@ -201,6 +201,38 @@ dv --unicode examples/links.csv graph --3d
 
 ![graph --3d](screenshots/graph_3d.svg)
 
+### sequence
+
+```bash
+dv --unicode examples/messages.csv sequence --label message
+```
+
+![sequence](screenshots/sequence.svg)
+
+### kanban
+
+```bash
+dv --unicode examples/tasks.csv kanban status --label task
+```
+
+![kanban](screenshots/kanban.svg)
+
+### sankey
+
+```bash
+dv --unicode examples/flows.csv sankey --sum amount
+```
+
+![sankey](screenshots/sankey.svg)
+
+### er
+
+```bash
+dv --unicode examples/shop.db er
+```
+
+![er](screenshots/er.svg)
+
 ### calendar
 
 ```bash

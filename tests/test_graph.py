@@ -76,8 +76,9 @@ def trace(canvas, down: bool) -> set[tuple[str, str]]:
     return found
 
 
-@pytest.mark.parametrize("down", [False, True], ids=["right", "down"])
-def test_drawn_lines_match_the_links(down):
+@pytest.mark.parametrize("down,lines", [(False, 0), (True, 0), (False, 4)],
+                         ids=["right", "down", "with bodies"])
+def test_drawn_lines_match_the_links(down, lines):
     rng = random.Random(7)
     for _ in range(150):
         n = rng.randint(2, 14)
@@ -90,7 +91,9 @@ def test_drawn_lines_match_the_links(down):
         drawn = set()
         for group in _components(nodes, links):
             own = [link for link in forward if link[0] in group]
-            canvas = layout([x for x in order if x in group], own, down)
+            # Every line of a body repeats the name, so `trace` can tell whose box it is.
+            bodies = {x: [x] * rng.randint(0, lines) for x in group}
+            canvas = layout([x for x in order if x in group], own, down, bodies=bodies)
             drawn |= trace(canvas, down)
         assert drawn == set(forward), links
 

@@ -1,0 +1,12 @@
+time,source,target,message
+09:00:01,Browser,Web app,POST /login
+09:00:02,Web app,Auth,check password
+09:00:02,Auth,Database,find user
+09:00:03,Database,Auth,user row
+09:00:03,Auth,Auth,compare hash
+09:00:04,Auth,Web app,token
+09:00:04,Web app,Browser,200 OK
+09:00:09,Browser,Web app,GET /orders
+09:00:09,Web app,Database,list orders
+09:00:10,Database,Web app,12 rows
+09:00:10,Web app,Browser,orders page

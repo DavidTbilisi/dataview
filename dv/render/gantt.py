@@ -6,14 +6,19 @@ from dv.render.common import section
 from dv.render.json_out import emit, json_mode
 from dv.render.theme import charset, console
 
-_STATUS_KIND = {
+STATUS_KIND = {
     "done":       "done",
     "complete":   "done",
     "completed":  "done",
     "active":     "active",
     "in-progress":"active",
     "inprogress": "active",
+    "in progress":"active",
+    "in_progress":"active",
+    "doing":      "active",
     "todo":       "todo",
+    "to do":      "todo",
+    "backlog":    "todo",
     "planned":    "todo",
     "blocked":    "blocked",
     "milestone":  "milestone",
@@ -107,7 +112,7 @@ def render_gantt(
         if s is None or e is None:
             continue
         raw_status = str(r.get(status_col, "todo")).lower() if status_col else "todo"
-        kind = _STATUS_KIND.get(raw_status, "todo")
+        kind = STATUS_KIND.get(raw_status, "todo")
         prog = float(r[progress_col]) if progress_col and r.get(progress_col) is not None else None
         parsed.append((i + 1, str(r.get(label_col, "")), s, e, raw_status, kind, prog))
 

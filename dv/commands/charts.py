@@ -11,7 +11,9 @@ from dv.app import (
 from dv.app import (
     ds as _ds,
 )
+from dv.core.er import key_graph, load_schema
 from dv.core.errors import DvError
+from dv.core.flow import linked_flow, staged_flow
 from dv.core.graph import load_graph
 from dv.core.query import require_columns, require_numeric, run_query
 from dv.core.sql import ident, order_by_agg
@@ -26,11 +28,15 @@ from dv.core.stats import (
 from dv.render.box import render_box
 from dv.render.calendar import render_calendar
 from dv.render.charts import render_bar, render_composition, render_scatter, render_sparkline
+from dv.render.er import render_er
 from dv.render.gantt import render_gantt
 from dv.render.graph import render_graph
 from dv.render.graph3d import render_graph3d
 from dv.render.heatmap import render_heatmap
 from dv.render.histogram import render_histogram
+from dv.render.kanban import render_kanban
+from dv.render.sankey import render_sankey
+from dv.render.sequence import render_sequence
 from dv.render.table import render_table
 from dv.render.theme import charset, console
 from dv.render.timeline import render_timeline
@@ -288,6 +294,89 @@ def graph(
     render = render_graph3d if three_d else render_graph
     render(load_graph(ds, source, target, limit, node, depth),
            title=f"{source} {charset().arrow} {target}")
+
+
+@app.command()
+def sequence(
+    source: str = typer.Option("source", "--from", help="Column naming who sends"),
+    target: str = typer.Option("target", "--to", help="Column naming who receives"),
+    label: str | None = typer.Option(None, "--label", help="Column with the message"),
+    by: str | None = typer.Option(None, "--by", help="Order-by column (default: file order)"),
+    limit: int | None = typer.Option(None, "--limit", "-l", help="Most messages to draw"),
+):
+    """Draw messages between participants in order, from one row per message."""
+    ds = _ds()
+    source, target, label, by = require_columns(ds, source, target, label, by)
+    text = f"coalesce({ident(label)}::VARCHAR, '')" if label else "''"
+    result = run_query(ds, f"""
+        SELECT {ident(source)}::VARCHAR AS a, {ident(target)}::VARCHAR AS b, {text} AS label,
+               count(*) OVER () AS total
+        FROM data WHERE {ident(source)} IS NOT NULL AND {ident(target)} IS NOT NULL
+        ORDER BY {ident(by) + ", " if by else ""}rowid LIMIT {limit_or_default(limit, 40)}
+    """)
+    render_sequence([(r["a"], r["b"], r["label"]) for r in result.rows],
+                    total=result.rows[0]["total"] if result.rows else 0,
+                    title=f"{source} {charset().arrow} {target}")
+
+
+@app.command()
+def kanban(
+    status: str = typer.Argument(..., help="Column naming each card's place on the board"),
+    label: str = typer.Option(..., "--label", help="Column with the card's text"),
+    limit: int | None = typer.Option(None, "--limit", "-l", help="Most cards per column"),
+):
+    """Show rows as cards on a board, one column per status."""
+    ds = _ds()
+    status, label = require_columns(ds, status, label)
+    result = run_query(ds, f"""
+        WITH cards AS (
+            SELECT coalesce({ident(status)}::VARCHAR, '(none)') AS status,
+                   coalesce({ident(label)}::VARCHAR, '(none)') AS label, rowid AS pos FROM data
+        ), placed AS (
+            SELECT *, row_number() OVER (PARTITION BY status ORDER BY pos) AS nth,
+                   count(*) OVER (PARTITION BY status) AS total,
+                   min(pos) OVER (PARTITION BY status) AS first FROM cards
+        )
+        SELECT status, total, list(label ORDER BY pos) AS cards FROM placed
+        WHERE nth <= {limit_or_default(limit, 10)} GROUP BY status, total, first ORDER BY first
+    """)
+    render_kanban([(r["status"], r["total"], r["cards"]) for r in result.rows],
+                  title=f"{label} by {status}")
+
+
+@app.command()
+def sankey(
+    stages: list[str] = typer.Argument(
+        None, help="Columns to split the rows by, in turn (instead of --from and --to)"),
+    source: str = typer.Option("source", "--from", help="Column naming where each flow starts"),
+    target: str = typer.Option("target", "--to", help="Column naming where it goes"),
+    sum_col: str | None = typer.Option(None, "--sum", help="Amount column (default: count)"),
+    limit: int | None = typer.Option(None, "--limit", "-l", help=(
+        "Most flows to draw, or names per column when columns are given")),
+):
+    """Draw amounts flowing between nodes as bands as thick as the amount."""
+    ds = _ds()
+    [sum_col] = require_numeric(ds, sum_col)
+    if stages and len(stages) < 2:
+        raise DvError("sankey needs at least two columns", hint="Try: dv <file> sankey col1 col2")
+    names = require_columns(ds, *(stages or [source, target]))
+    if stages:
+        flow = staged_flow(ds, names, sum_col, limit_or_default(limit, 8))
+    else:
+        flow = linked_flow(ds, *names, sum_col, limit_or_default(limit, 30))
+    render_sankey(flow, title=f"{sum_col or 'count'}: {f' {charset().arrow} '.join(names)}")
+
+
+@app.command()
+def er(
+    depth: int = typer.Option(1, "--depth", help="How many links away from --table to go"),
+    limit: int | None = typer.Option(None, "--limit", "-l", help="Most tables to draw"),
+):
+    """Draw a database's tables and foreign keys (SQLite or DuckDB)."""
+    ds = _ds()
+    schema = load_schema(ds)
+    render_er(schema, key_graph(ds, schema, depth, limit_or_default(limit, 20)),
+              title=f"tables in {ds.path.name}")
 
 
 @app.command()

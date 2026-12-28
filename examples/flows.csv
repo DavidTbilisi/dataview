@@ -1,0 +1,11 @@
+source,target,amount
+Salary,Income,2900
+Freelance,Income,600
+Income,Needs,1700
+Income,Wants,700
+Income,Savings,1100
+Needs,Rent,1000
+Needs,Groceries,450
+Needs,Transport,250
+Wants,Travel,400
+Wants,Books,300

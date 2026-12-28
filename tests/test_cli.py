@@ -29,6 +29,9 @@ BOOKS    = "examples/books.csv"
 STUDY    = "examples/study.csv"
 SESSIONS = "examples/sessions.csv"
 LINKS    = "examples/links.csv"
+MESSAGES = "examples/messages.csv"
+FLOWS    = "examples/flows.csv"
+SHOP     = "examples/shop.db"
 EXPENSES_ABS = str(Path(EXPENSES).resolve())
 
 # (command name, argv after the input file). One entry per registered command.
@@ -61,6 +64,10 @@ CASES: list[tuple[str, str, list[str]]] = [
                                    "--status", "status", "--progress", "progress"]),
     ("tree",            BOOKS,    ["tree", "--path", "category/status/title"]),
     ("graph",           LINKS,    ["graph"]),
+    ("sequence",        MESSAGES, ["sequence", "--label", "message"]),
+    ("kanban",          TASKS,    ["kanban", "status", "--label", "task"]),
+    ("sankey",          FLOWS,    ["sankey", "--sum", "amount"]),
+    ("er",              SHOP,     ["er"]),
     ("calendar",        EXPENSES, ["calendar", "--date", "date", "--value", "amount"]),
     # timeseries
     ("time-summary",    EXPENSES, ["time-summary", "--date", "date"]),
@@ -470,7 +477,11 @@ def test_export_md_keeps_the_table_intact(tmp_path):
 
 # ── Column names in any case ──────────────────────────────────────────────────
 
-@pytest.mark.parametrize(("name", "path", "argv"), CASES, ids=[c[0] for c in CASES])
+# A database has no header line to rewrite.
+_TEXT_CASES = [c for c in CASES if c[1] != SHOP]
+
+
+@pytest.mark.parametrize(("name", "path", "argv"), _TEXT_CASES, ids=[c[0] for c in _TEXT_CASES])
 def test_column_names_match_in_any_case(tmp_path, name, path, argv):
     """A file headed `Category` answers to `category`, with identical numbers."""
     header, rest = Path(path).read_text().split("\n", 1)

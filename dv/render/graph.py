@@ -212,20 +212,25 @@ def _tracks(layer: list[_Node]) -> dict[int, int] | None:
     return track
 
 
-def short_name(name: str) -> str:
+def short_name(name: str, most: int = _MAX_NAME) -> str:
     # shortcut: assumes one column per character, so wide scripts (CJK, emoji)
     # misalign; use rich.cells when a file needs it.
     name = " ".join(name.split())
     dots = "..." if charset().name == "ascii" else "…"
-    return name if len(name) <= _MAX_NAME else name[:_MAX_NAME - len(dots)] + dots
+    return name if len(name) <= most else name[:most - len(dots)] + dots
 
 
 Canvas = dict[tuple[int, int], tuple[str, str]]     # (row, column) -> glyph, style
 
 
 def layout(order: list[str], links: list[tuple[str, str]], down: bool,
-           focus: str | None = None) -> Canvas:
-    """Draw one connected, loop-free group of nodes."""
+           focus: str | None = None, bodies: dict[str, list[str]] | None = None) -> Canvas:
+    """Draw one connected, loop-free group of nodes.
+
+    `bodies` gives lines to show under a node's name, when not drawing `down`.
+    """
+    text_of = {n: [short_name(n), *(bodies or {}).get(n, [])] for n in order}
+    wide = {n: max(map(len, lines)) + 2 for n, lines in text_of.items()}
     layers = _layers(order, links)
     _reorder(layers)
     for layer in layers:
@@ -236,9 +241,12 @@ def layout(order: list[str], links: list[tuple[str, str]], down: bool,
             n.lo = min(ports, default=int(n.at)) - int(n.at)
             n.hi = max(ports, default=int(n.at)) - int(n.at)
             if down:
-                width = len(short_name(n.name)) + 2
-                n.lo = min(n.lo - 1, -(width // 2))
-                n.hi = max(n.hi + 1, width + n.lo - 1)
+                n.lo = min(n.lo - 1, -(wide[n.name] // 2))
+                n.hi = max(n.hi + 1, wide[n.name] + n.lo - 1)
+            else:
+                lines = len(text_of[n.name])
+                n.lo = min(n.lo, -((lines - 1) // 2))
+                n.hi = max(n.hi, lines + n.lo - 1)
     _place(layers, gap=3 if down else 2)
 
     tracks = []
@@ -258,7 +266,7 @@ def layout(order: list[str], links: list[tuple[str, str]], down: bool,
     step = 1 if down else 2
     start = 0
     for i, layer in enumerate(layers):
-        size = 1 if down else max((len(short_name(n.name)) + 2 for n in layer if n.name), default=1)
+        size = 1 if down else max((wide[n.name] for n in layer if n.name), default=1)
         track = tracks[i] if i < len(tracks) else {}
         count = max(track.values(), default=-1) + 1
         end = start + size + (1 + step * count if count else step) + (0 if down else 1)
@@ -266,17 +274,21 @@ def layout(order: list[str], links: list[tuple[str, str]], down: bool,
             at = int(n.at)
             edge = start
             if n.name is not None:
-                text, style = short_name(n.name), "bold yellow" if n.name == focus else "bold cyan"
+                lines, style = text_of[n.name], "bold yellow" if n.name == focus else "bold cyan"
                 if down:
                     width = n.hi - n.lo + 1
-                    for k, ch in enumerate(f"[{text.center(width - 2)}]"):
+                    for k, ch in enumerate(f"[{lines[0].center(width - 2)}]"):
                         marks[start, at + n.lo + k] = ch, style
                 else:
+                    # A lone name sits level with its line; one with a body starts at the top.
+                    first = at if len(lines) == 1 else at + n.lo
                     for c in range(at + n.lo, at + n.hi + 1):
-                        body = text if c == at else " " * len(text)
-                        for k, ch in enumerate(f"[{body}]"):
-                            marks[start + k, c] = ch, style
-                edge += 1 if down else len(text) + 2
+                        i = c - first
+                        body = lines[i] if 0 <= i < len(lines) else ""
+                        for k, ch in enumerate(f"[{body.ljust(wide[n.name] - 2)}]"):
+                            edge_or_name = i == 0 or k in (0, wide[n.name] - 1)
+                            marks[start + k, c] = ch, style if edge_or_name else "default"
+                edge += 1 if down else wide[n.name]
             if not n.out:
                 continue
             turn = start + size + 1 + step * track[id(n)] if id(n) in track else end
