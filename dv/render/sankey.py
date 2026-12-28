@@ -177,7 +177,7 @@ def draw(layers: list[list[_Node]], bands: list[_Band], rows: int, width: int) -
                     if spot in flowing:
                         colour = mix(flowing[spot], colour, 0.6)
                     flowing[spot] = colour
-                    canvas[spot] = charset().bar, style(colour)
+                    canvas[spot] = charset().solid, style(colour)
                     continue
                 canvas[r, x0 + x] = texture[look % len(texture)], _COLOURS[look % len(_COLOURS)]
     for layer in layers:
@@ -185,8 +185,8 @@ def draw(layers: list[list[_Node]], bands: list[_Band], rows: int, width: int) -
             x = at[n.layer]
             colour = _COLOURS[n.look % len(_COLOURS)]
             for r in range(n.top, n.top + n.rows):
-                canvas[r, x] = ((charset().bar, f"bold {colour}") if n.name else
-                                (charset().bar, style(mix(NIGHT, NAMED[colour], 0.5))) if blend
+                canvas[r, x] = ((charset().solid, f"bold {colour}") if n.name else
+                                (charset().solid, style(mix(NIGHT, NAMED[colour], 0.5))) if blend
                                 else (texture[n.look % len(texture)], colour))
             if n.name:
                 for k, ch in enumerate(f" {n.label} "):

@@ -142,7 +142,14 @@ def section(title: str, subtitle: str = "", style: str = "bold cyan") -> None:
     if subtitle:
         heading += f"  [dim]{subtitle}[/dim]"
     console.print()
-    console.print(rule(heading))
+    if rich_colour():
+        line = Text().append("▓▒░ ", tint(NAMED["magenta"])).append_text(Text.from_markup(heading))
+        line.append(" ")
+        room = max(0, console.width - line.cell_len)
+        line.append_text(shaded("━" * room, [*COOL, NIGHT], room))
+        console.print(line, no_wrap=True, overflow="ellipsis")
+    else:
+        console.print(rule(heading))
     console.print()
 
 
@@ -171,7 +178,7 @@ class _Table(RichTable):
 
 def simple_table(*columns: str | tuple) -> RichTable:
     """The project's standard table. Columns are names or (name, kwargs) pairs."""
-    table = _Table(box=table_box(), header_style="bold dim",
+    table = _Table(box=table_box(), header_style="bold magenta", border_style="blue",
                    show_edge=False, padding=(0, 1))
     for col in columns:
         if isinstance(col, tuple):
@@ -225,5 +232,4 @@ def simple_table_heavy(*columns: str | tuple) -> RichTable:
     """`simple_table` with a rule under the body as well as the header."""
     table = simple_table(*columns)
     table.box = table_box(heavy=True)
-    table.header_style = "dim"
     return table

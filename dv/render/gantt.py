@@ -145,20 +145,20 @@ def render_gantt(
 
     # Header
     hdr = Text("  ")
-    hdr.append("#".rjust(id_w), style="bold dim")
+    hdr.append("#".rjust(id_w), style="bold magenta")
     hdr.append("  ")
     if status_col:
-        hdr.append("status".ljust(status_w), style="bold dim")
+        hdr.append("status".ljust(status_w), style="bold magenta")
         hdr.append("  ")
-    hdr.append(label_col.ljust(label_w), style="bold dim")
+    hdr.append(label_col.ljust(label_w), style="bold magenta")
     hdr.append("  ")
-    hdr.append("start".ljust(date_w), style="bold dim")
+    hdr.append("start".ljust(date_w), style="bold magenta")
     hdr.append("  ")
-    hdr.append("end".ljust(date_w), style="bold dim")
+    hdr.append("end".ljust(date_w), style="bold magenta")
     hdr.append("  ")
-    hdr.append("timeline", style="bold dim")
+    hdr.append("timeline", style="bold magenta")
     console.print(hdr)
-    sep = Text("  " + charset().h * (term_w - 4), style="dim")
+    sep = Text("  " + charset().h * (term_w - 4), style="blue")
     console.print(sep)
 
     for row_id, label, s, e, raw_status, kind, prog in parsed:

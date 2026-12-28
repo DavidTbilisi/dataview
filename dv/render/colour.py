@@ -11,22 +11,23 @@ from rich.text import Text
 
 RGB = tuple[int, int, int]
 
-NIGHT: RGB = (13, 17, 28)           # what colours fade towards
-INK: RGB = (12, 14, 20)
-PAPER: RGB = (240, 244, 252)
+NIGHT: RGB = (12, 6, 24)            # what colours fade towards
+INK: RGB = (10, 4, 20)
+PAPER: RGB = (232, 230, 255)
+# Neon, in an order where neighbours stay apart for colour-blind readers too.
 SERIES: list[RGB] = [
-    (76, 201, 240), (244, 114, 182), (74, 222, 128), (251, 191, 36),
-    (139, 124, 255), (251, 113, 92), (45, 212, 191), (190, 220, 90),
+    (0, 216, 255), (255, 42, 138), (45, 245, 152), (255, 214, 10),
+    (138, 77, 255), (255, 122, 40), (61, 123, 255), (255, 154, 230),
 ]
 # Low to high. Lightness climbs all the way, so it still reads without hue.
-HEAT: list[RGB] = [(38, 34, 98), (92, 45, 145), (180, 54, 122), (240, 96, 80),
-                   (253, 170, 72), (252, 240, 150)]
-COOL: list[RGB] = [(52, 92, 220), (56, 170, 240), (80, 235, 200)]
+HEAT: list[RGB] = [(40, 20, 96), (98, 24, 160), (196, 24, 160), (255, 62, 112),
+                   (255, 158, 48), (255, 246, 120)]
+COOL: list[RGB] = [SERIES[1], SERIES[4], SERIES[0]]         # bars, rules and frames
 
 # The names used across the renderers, so one change here recolours every view.
 NAMED: dict[str, RGB] = {
     "cyan": SERIES[0], "magenta": SERIES[1], "green": SERIES[2], "yellow": SERIES[3],
-    "blue": (110, 150, 255), "red": (250, 105, 110),
+    "blue": (92, 140, 255), "red": (255, 76, 76),
 }
 
 
@@ -42,9 +43,11 @@ def gradient(stops: list[RGB], share: float) -> RGB:
     return mix(stops[i], stops[i + 1], at - i)
 
 
+@lru_cache(maxsize=8192)
 def on(back: RGB) -> RGB:
-    """Black or white, whichever is readable on this colour."""
-    return INK if back[0] * 0.299 + back[1] * 0.587 + back[2] * 0.114 > 140 else PAPER
+    """Black or white, whichever contrasts more with this colour (WCAG luminance)."""
+    r, g, b = ((c / 255) ** 2.2 for c in back)
+    return INK if r * 0.2126 + g * 0.7152 + b * 0.0722 > 0.18 else PAPER
 
 
 @lru_cache(maxsize=8192)

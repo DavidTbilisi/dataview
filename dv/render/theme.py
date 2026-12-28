@@ -34,7 +34,8 @@ def warn(message: str, hint: str | None = None) -> None:
 class Charset:
     name: str
     # Bars
-    bar: str                # solid bar body
+    bar: str                # bar body; a lit segment with a gap after it
+    solid: str              # filled area without gaps
     frac: str               # fractional tails, coarse -> fine (index 0 unused)
     empty: str              # unfilled remainder of a fixed-width bar
     spark: str              # sparkline ramp, low -> high
@@ -88,7 +89,7 @@ class Charset:
 
 ASCII = Charset(
     name="ascii",
-    bar="#", frac="", empty="-", spark=".:-=+*#%", density=" .+*#",
+    bar="#", solid="#", frac="", empty="-", spark=".:-=+*#%", density=" .+*#",
     dot="o", milestone="*",
     h="-", v="|", corner="+", arrow="->", trend_up="^", trend_down="v",
     dash="-", emdash="-", bullet="*", times="x",
@@ -97,7 +98,7 @@ ASCII = Charset(
 
 UNICODE = Charset(
     name="unicode",
-    bar="█", frac=" ▏▎▍▌▋▊▉", empty="░", spark="▁▂▃▄▅▆▇█", density=" ·+*█",
+    bar="▊", solid="█", frac=" ▏▎▍▌▋", empty="░", spark="▁▂▃▄▅▆▇█", density=" ·+*█",
     dot="●", milestone="◆",
     h="─", v="│", corner="└", arrow="→", trend_up="↑", trend_down="↓",
     dash="–", emdash="—", bullet="·", times="×",

@@ -32,8 +32,8 @@ Cell = tuple[str, RGB | None, RGB | None, bool]     # character, colour, backgro
 _CAMERA = 3.0                       # distance from the centre of a shape of radius 1
 _FRAME = 1 / 30
 _MAX_LABELS = 30
-_SKY = (20, 26, 48), (6, 8, 16)     # background, top to bottom
-_CHOSEN: RGB = (255, 214, 90)
+_SKY = (46, 12, 78), (8, 4, 18)     # background, top to bottom
+_CHOSEN: RGB = SERIES[3]
 _LIGHT = (-0.45, 0.6, 0.66)
 # Bit of each dot in a braille cell, by row then column.
 _DOTS = ((0x01, 0x08), (0x02, 0x10), (0x04, 0x20), (0x40, 0x80))

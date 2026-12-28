@@ -247,3 +247,28 @@ def test_on_a_real_terminal():
     assert not steps and os.waitstatus_to_exitcode(status) == 0, out[-2000:]
     assert out.count(b"\x1b[?1049h") == out.count(b"\x1b[?1049l") == 3
     assert out.rstrip().endswith(b"\x1b[?1049l") and b"Traceback" not in out
+
+
+def test_the_dark_screen_shows_behind_everything(start, monkeypatch):
+    """A colour that ends must return to the screen's own, or the terminal's shows through."""
+    monkeypatch.setattr(console, "_color_system", ColorSystem.TRUECOLOR)
+    tui = start(EXPENSES)
+    for tab in "12345?":
+        press(tui, tab)
+        for row in tui.draw():
+            assert re.match(r"\x1b\[38;2;[\d;]+;48;2;", row)
+            assert not re.search(r"\x1b\[0m(?!\x1b\[38;2;[\d;]+;48;2;)", row), (tab, row)
+            assert cell_len(ANSI_RE.sub("", row)) == tui.width
+
+
+def test_clicks_land_on_what_is_drawn_there(start):
+    tui = start(EXPENSES)
+    rows = press(tui).split("\n")
+    y = next(i for i, r in enumerate(rows) if r.split()[:1] == ["3"])
+    press(tui, ("press", rows[y].index("card") if "card" in rows[y] else rows[y].index("cash"), y))
+    assert tui.row == 2 and tui.columns[tui.col].name == "method"
+    assert "ROW 3/44  method: text" in press(tui)
+    rows = press(tui, "4").split("\n")
+    y = next(i for i, r in enumerate(rows) if "Treemap" in r)
+    press(tui, ("press", 4, y))
+    assert CHARTS[tui.chart][0] == "Treemap"

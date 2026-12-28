@@ -319,7 +319,7 @@ def layout(order: list[str], links: list[tuple[str, str]], down: bool,
                 lines, how = text_of[n.name], "bold yellow" if n.name == focus else "bold cyan"
                 inner = "default"
                 if filled:
-                    back = ((255, 214, 90) if n.name == focus
+                    back = (SERIES[3] if n.name == focus
                             else SERIES[group.get(n.name, 0) % len(SERIES)])
                     how, inner = style(on(back), back, True), style(PAPER, mix(NIGHT, back, 0.3))
                 if down:

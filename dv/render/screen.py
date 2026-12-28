@@ -96,7 +96,8 @@ class Screen:
 
     def show(self, rows: list[str]) -> None:
         """Write the rows that differ from what is there."""
-        changed = [f"\x1b[{i + 1}H{row}\x1b[0m\x1b[K" for i, row in enumerate(rows)
+        # Cleared first: after a full row the cursor is still on its last cell.
+        changed = [f"\x1b[{i + 1}H\x1b[K{row}\x1b[0m" for i, row in enumerate(rows)
                    if i >= len(self.shown) or self.shown[i] != row]
         self.shown = rows
         if changed:
