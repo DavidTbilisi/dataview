@@ -10,17 +10,22 @@ from dataclasses import dataclass
 from rich import box as _box
 from rich.box import Box
 from rich.console import Console
+from rich.default_styles import DEFAULT_STYLES
 from rich.theme import Theme
 
-from dv.render.colour import NAMED
+from dv.render.colour import NAMED, PAPER
 
 # Every colour name in the renderers means this palette, not the terminal's own 16.
 _THEME = Theme({f"{how}{name}": f"{how}rgb({r},{g},{b})" for name, (r, g, b) in NAMED.items()
-                for how in ("", "bold ", "dim ", "italic ", "bold dim ")})
+                for how in ("", "bold ", "dim ", "italic ", "bold dim ")}
+               # Plain text, and the numbers and names Rich picks out of it.
+               | {"default": "rgb({},{},{})".format(*PAPER)}
+               | {name: "rgb({},{},{})".format(*NAMED["cyan"]) for name in DEFAULT_STYLES
+                  if name.startswith("repr.")})
 
-console = Console(theme=_THEME)
+console = Console(theme=_THEME, style="default")
 # Warnings go to stderr so they never land in a redirected report or a pipe.
-err_console = Console(stderr=True, theme=_THEME)
+err_console = Console(stderr=True, theme=_THEME, style="default")
 
 
 def warn(message: str, hint: str | None = None) -> None:

@@ -189,10 +189,14 @@ def draw(layers: list[list[_Node]], bands: list[_Band], rows: int, width: int) -
                                 (charset().solid, style(mix(NIGHT, NAMED[colour], 0.5))) if blend
                                 else (texture[n.look % len(texture)], colour))
             if n.name:
+                # One ink for the whole label, though the colour behind it may shift.
+                row = n.top + (n.rows - 1) // 2
+                end = flowing.get((row, x + len(n.label)))
+                ink = on(end) if end else PAPER
                 for k, ch in enumerate(f" {n.label} "):
-                    spot = n.top + (n.rows - 1) // 2, x + 1 + k
+                    spot = row, x + 1 + k
                     back = flowing.get(spot)
-                    canvas[spot] = ch, style(on(back) if back else PAPER, back, True)
+                    canvas[spot] = ch, style(ink, back, True)
     lines = []
     for r in range(rows):
         line = Text("  ")

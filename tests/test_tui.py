@@ -49,19 +49,19 @@ def press(tui: Tui, *keys) -> str:
 
 def test_filter_applies_to_every_tab_and_clears(start):
     tui = start(EXPENSES)
-    assert "44 rows" in press(tui)
+    assert "44 ROWS" in press(tui)
     out = press(tui, "f", "category = 'study'", "\r")
     want = tui.ds.connection.execute("SELECT count(*) FROM data").fetchone()[0]
-    assert tui.total == want < 44 and "filter: category = 'study'" in out
+    assert tui.total == want < 44 and "FILTER: category = 'study'" in out
     assert "food" not in press(tui, "4") and "study" in press(tui)
-    assert "44 rows" in press(tui, "x")
+    assert "44 ROWS" in press(tui, "x")
 
 
 def test_a_filter_that_fails_changes_nothing(start):
     tui = start(EXPENSES)
     out = press(tui, "f", "nope = 3", "\r")
     assert "Could not apply" in out and "filter  nope = 3" in out       # still there to correct
-    assert "44 rows" in press(tui, "esc") and tui.filter == ""
+    assert "44 ROWS" in press(tui, "esc") and tui.filter == ""
     assert "food" in press(tui, "2", "1")
 
 
@@ -225,7 +225,7 @@ def test_on_a_real_terminal():
         os.environ.update(TERM="xterm-256color", COLUMNS="90", LINES="24")
         os.execv(sys.executable, [sys.executable, "-m", "dv.main", "examples/links.csv", "tui"])
     # Each is sent once the text before it has appeared.
-    steps = [(b"SQL or command", b"4"), (b"Graph 3D", b"\x1b[A"), (b"Press", b"\r"),
+    steps = [(b"SQL or command", b"4"), (b"GRAPH 3D", b"\x1b[A"), (b"Press", b"\r"),
              (b"wheel", b"q"), (b"Press", b"\x1b"), (None, b"q")]
     out, since, give_up = b"", 0, time.monotonic() + 30
     try:
@@ -264,11 +264,22 @@ def test_the_dark_screen_shows_behind_everything(start, monkeypatch):
 def test_clicks_land_on_what_is_drawn_there(start):
     tui = start(EXPENSES)
     rows = press(tui).split("\n")
-    y = next(i for i, r in enumerate(rows) if r.split()[:1] == ["3"])
+    y = next(i for i, r in enumerate(rows) if r.split()[1:2] == ["3"])
     press(tui, ("press", rows[y].index("card") if "card" in rows[y] else rows[y].index("cash"), y))
     assert tui.row == 2 and tui.columns[tui.col].name == "method"
-    assert "ROW 3/44  method: text" in press(tui)
+    assert "ROW 3/44  method: TEXT" in press(tui)
     rows = press(tui, "4").split("\n")
-    y = next(i for i, r in enumerate(rows) if "Treemap" in r)
+    y = next(i for i, r in enumerate(rows) if "TREEMAP" in r)
     press(tui, ("press", 4, y))
     assert CHARTS[tui.chart][0] == "Treemap"
+
+
+@pytest.mark.parametrize("width", [40, 70, 80, 200])
+def test_calendar_puts_months_that_do_not_fit_below(width, monkeypatch):
+    monkeypatch.setattr(console, "_width", width)
+    out = runner.invoke(app, [EXPENSES, "calendar", "--date", "date"]).output.split("\n")
+    assert all(cell_len(line) <= width for line in out)
+    assert sum(m in " ".join(out) for m in ("Jan", "Feb", "Mar", "Apr", "May", "Jun")) == 6
+    days = [line[:3] for line in out if line[:3] in ("Mon", "Tue", "Sun")]
+    blocks = sum("Jan" in x or (x.startswith("     ") and x.strip()[:3].isalpha()) for x in out)
+    assert days == ["Mon", "Tue", "Sun"] * blocks

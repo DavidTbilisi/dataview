@@ -11,7 +11,7 @@ from rich.rule import Rule
 from rich.table import Table as RichTable
 from rich.text import Text
 
-from dv.render.colour import COOL, HEAT, NAMED, NIGHT, gradient, mix, on, shaded
+from dv.render.colour import COOL, HEAT, LINE, NAMED, NIGHT, gradient, mix, on, shaded
 from dv.render.colour import style as tint
 from dv.render.theme import (
     charset,
@@ -143,10 +143,10 @@ def section(title: str, subtitle: str = "", style: str = "bold cyan") -> None:
         heading += f"  [dim]{subtitle}[/dim]"
     console.print()
     if rich_colour():
-        line = Text().append("▓▒░ ", tint(NAMED["magenta"])).append_text(Text.from_markup(heading))
-        line.append(" ")
-        room = max(0, console.width - line.cell_len)
-        line.append_text(shaded("━" * room, [*COOL, NIGHT], room))
+        edge = tint(LINE)
+        line = Text().append("╞═╡ ", edge).append_text(Text.from_markup(heading))
+        line.append(" ╞", edge)
+        line.append("═" * (console.width - line.cell_len - 1) + "╡", edge)
         console.print(line, no_wrap=True, overflow="ellipsis")
     else:
         console.print(rule(heading))
@@ -178,7 +178,7 @@ class _Table(RichTable):
 
 def simple_table(*columns: str | tuple) -> RichTable:
     """The project's standard table. Columns are names or (name, kwargs) pairs."""
-    table = _Table(box=table_box(), header_style="bold magenta", border_style="blue",
+    table = _Table(box=table_box(), header_style="bold yellow", border_style="blue",
                    show_edge=False, padding=(0, 1))
     for col in columns:
         if isinstance(col, tuple):

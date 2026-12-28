@@ -5,7 +5,7 @@ from collections import defaultdict
 from rich.markup import escape
 from rich.text import Text
 
-from dv.render.colour import NAMED, NIGHT, PAPER, RGB, mix, style
+from dv.render.colour import NAMED, NIGHT, RGB, mix, on, style
 from dv.render.common import fmt_num, kv_pairs, section
 from dv.render.graph import _GLYPHS, short_name
 from dv.render.json_out import emit, json_mode
@@ -134,7 +134,6 @@ def draw(groups: list[tuple[str, float, list[tuple[str, float]]]], width: int,
                 unnamed.append((f"{name} / {kid}", amount))
 
     plain = charset().name == "ascii"
-    # Deep enough that the white names on them stay readable.
     fill: dict[tuple[int, int], RGB] = {}
     for i, ((_, _, kids), box) in enumerate(zip(groups, boxes, strict=True)):
         colour = NAMED[_COLOURS[i % len(_COLOURS)]]
@@ -152,7 +151,7 @@ def draw(groups: list[tuple[str, float, list[tuple[str, float]]]], width: int,
             back = fill.get((r, c)) if not plain else None
             if (r, c) in words:
                 ch, how = words[r, c]
-                line.append(ch, style(PAPER, back, "bold" in how) if back else how)
+                line.append(ch, style(on(back), back, "bold" in how) if back else how)
             elif not mask:
                 line.append(" ", style(None, back))
             elif plain:

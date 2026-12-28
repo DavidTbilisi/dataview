@@ -18,7 +18,7 @@ from rich.markup import escape
 from rich.text import Text
 
 from dv.core.graph import Graph
-from dv.render.colour import NIGHT, PAPER, SERIES, mix, on, style
+from dv.render.colour import GLOW, NIGHT, PAPER, SERIES, mix, on, style
 from dv.render.common import kv_pairs, section, subsection
 from dv.render.json_out import emit, json_mode
 from dv.render.theme import charset, console, rich_colour
@@ -319,7 +319,7 @@ def layout(order: list[str], links: list[tuple[str, str]], down: bool,
                 lines, how = text_of[n.name], "bold yellow" if n.name == focus else "bold cyan"
                 inner = "default"
                 if filled:
-                    back = (SERIES[3] if n.name == focus
+                    back = (GLOW if n.name == focus
                             else SERIES[group.get(n.name, 0) % len(SERIES)])
                     how, inner = style(on(back), back, True), style(PAPER, mix(NIGHT, back, 0.3))
                 if down:

@@ -20,7 +20,7 @@ from rich.markup import escape
 from rich.text import Text
 
 from dv.core.graph import Graph
-from dv.render.colour import NIGHT, PAPER, RGB, SERIES, mix, on, style
+from dv.render.colour import GLOW, NIGHT, PAPER, RGB, SERIES, mix, on, style
 from dv.render.common import section
 from dv.render.graph import emit_graph, graph_summary, groups, short_name
 from dv.render.screen import Screen, events, keyboard
@@ -32,8 +32,8 @@ Cell = tuple[str, RGB | None, RGB | None, bool]     # character, colour, backgro
 _CAMERA = 3.0                       # distance from the centre of a shape of radius 1
 _FRAME = 1 / 30
 _MAX_LABELS = 30
-_SKY = (46, 12, 78), (8, 4, 18)     # background, top to bottom
-_CHOSEN: RGB = SERIES[3]
+_SKY = (30, 8, 4), (6, 2, 1)       # background, top to bottom
+_CHOSEN = GLOW
 _LIGHT = (-0.45, 0.6, 0.66)
 # Bit of each dot in a braille cell, by row then column.
 _DOTS = ((0x01, 0x08), (0x02, 0x10), (0x04, 0x20), (0x40, 0x80))
@@ -373,7 +373,7 @@ def _banner(drawn: dict[tuple[int, int], Cell], row: int, col: int, width: int,
 
 def _explore(scene: Scene, title: str, focus: str | None, read) -> None:
     """Redraw until q is pressed."""
-    grey, order = (125, 135, 165), sorted(scene.points)
+    grey, order = (176, 96, 52), sorted(scene.points)
     start = View(chosen=focus)
     view = View(zoom=0.35, chosen=focus)            # opens by flying in
     aim = View(chosen=focus)                        # where the view is easing towards

@@ -11,23 +11,27 @@ from rich.text import Text
 
 RGB = tuple[int, int, int]
 
-NIGHT: RGB = (12, 6, 24)            # what colours fade towards
-INK: RGB = (10, 4, 20)
-PAPER: RGB = (232, 230, 255)
-# Neon, in an order where neighbours stay apart for colour-blind readers too.
+# An amber monitor: every colour is a brightness of the same glow, red to pale yellow.
+NIGHT: RGB = (8, 3, 2)              # what colours fade towards
+INK: RGB = (12, 4, 2)
+PAPER: RGB = (255, 204, 140)
+GLOW: RGB = (255, 246, 214)         # the one thing to look at
+LINE: RGB = (226, 62, 22)           # frames and rules
+# In an order where neighbours differ in lightness, as they cannot in hue.
 SERIES: list[RGB] = [
-    (0, 216, 255), (255, 42, 138), (45, 245, 152), (255, 214, 10),
-    (138, 77, 255), (255, 122, 40), (61, 123, 255), (255, 154, 230),
+    (255, 176, 32), (224, 42, 18), (255, 240, 160), (255, 106, 26),
+    (156, 66, 24), (255, 188, 132), (184, 32, 58), (224, 176, 64),
 ]
 # Low to high. Lightness climbs all the way, so it still reads without hue.
-HEAT: list[RGB] = [(40, 20, 96), (98, 24, 160), (196, 24, 160), (255, 62, 112),
-                   (255, 158, 48), (255, 246, 120)]
-COOL: list[RGB] = [SERIES[1], SERIES[4], SERIES[0]]         # bars, rules and frames
+HEAT: list[RGB] = [(58, 12, 6), (136, 24, 10), (222, 52, 16), (255, 120, 24),
+                   (255, 190, 50), (255, 244, 170)]
+COOL: list[RGB] = [SERIES[1], SERIES[3], SERIES[0]]         # bars
 
 # The names used across the renderers, so one change here recolours every view.
+# Good is bright, a warning orange, bad red.
 NAMED: dict[str, RGB] = {
-    "cyan": SERIES[0], "magenta": SERIES[1], "green": SERIES[2], "yellow": SERIES[3],
-    "blue": (92, 140, 255), "red": (255, 76, 76),
+    "cyan": SERIES[0], "magenta": (190, 88, 42), "green": SERIES[2], "yellow": SERIES[3],
+    "blue": LINE, "red": (255, 58, 30),
 }
 
 
@@ -47,7 +51,7 @@ def gradient(stops: list[RGB], share: float) -> RGB:
 def on(back: RGB) -> RGB:
     """Black or white, whichever contrasts more with this colour (WCAG luminance)."""
     r, g, b = ((c / 255) ** 2.2 for c in back)
-    return INK if r * 0.2126 + g * 0.7152 + b * 0.0722 > 0.18 else PAPER
+    return INK if r * 0.2126 + g * 0.7152 + b * 0.0722 > 0.14 else PAPER
 
 
 @lru_cache(maxsize=8192)

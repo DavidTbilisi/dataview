@@ -95,17 +95,20 @@ def render_calendar(
     label_w = 3
     sep = "  "
     prefix = " " * (label_w + len(sep))
-    header = prefix + "".join(_MONTH_ABBR[m - 1].ljust(col_w) for _, m in months)
-    console.print(Text(header, style="dim"))
-    console.print()
-
-    for wd, row_cells in enumerate(grid):
-        line = Text(_WEEKDAY_NAMES[wd] + sep)
-        for cell in row_cells:
-            line.append_text(cell)
-            line.append(" " * (col_w - len(cell)))
-        console.print(line)
-
-    console.print()
+    # As many months side by side as fit; the rest go below.
+    across = max(1, (console.width - len(prefix) + 4) // col_w)
+    for i in range(0, len(months), across):
+        header = prefix + "".join(_MONTH_ABBR[m - 1].ljust(col_w)
+                                  for _, m in months[i:i + across])
+        console.print(Text(header.rstrip(), style="dim"))
+        console.print()
+        for wd, row_cells in enumerate(grid):
+            line = Text(_WEEKDAY_NAMES[wd] + sep)
+            for cell in row_cells[i:i + across]:
+                line.append_text(cell)
+                line.append(" " * (col_w - len(cell)))
+            line.rstrip()
+            console.print(line)
+        console.print()
     console.print(heat_legend())
     console.print()

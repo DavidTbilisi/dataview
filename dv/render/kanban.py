@@ -40,7 +40,7 @@ def render_kanban(columns: list[tuple[str, int, list[str]]], title: str) -> None
     room = (console.width or 80) - 2
     across = max(1, min(len(columns), room // _NARROWEST))
     width = min(32, room // across)
-    edges = box.ASCII if charset().name == "ascii" else box.ROUNDED
+    edges = box.ASCII if charset().name == "ascii" else box.SQUARE
     for i in range(0, len(columns), across):
         part = columns[i:i + across]
         grid = Table.grid()

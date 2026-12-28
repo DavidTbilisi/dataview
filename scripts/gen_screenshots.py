@@ -20,7 +20,7 @@ from dv.render import theme
 # Every module imports this one object by name, so it has to be replaced before
 # the import below loads them.
 theme.console = Console(record=True, width=100, file=io.StringIO(),
-                        force_terminal=True, color_system="truecolor", theme=theme._THEME)
+                        force_terminal=True, color_system="truecolor", theme=theme._THEME, style="default")
 
 import dv.app
 from dv.tui.app import Tui
