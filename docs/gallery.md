@@ -185,6 +185,14 @@ dv --unicode examples/books.csv tree --path category/status/title
 
 ![tree](screenshots/tree.svg)
 
+### graph
+
+```bash
+dv --unicode examples/links.csv graph
+```
+
+![graph](screenshots/graph.svg)
+
 ### calendar
 
 ```bash

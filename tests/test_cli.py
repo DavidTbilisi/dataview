@@ -28,6 +28,7 @@ TASKS    = "examples/tasks.csv"
 BOOKS    = "examples/books.csv"
 STUDY    = "examples/study.csv"
 SESSIONS = "examples/sessions.csv"
+LINKS    = "examples/links.csv"
 EXPENSES_ABS = str(Path(EXPENSES).resolve())
 
 # (command name, argv after the input file). One entry per registered command.
@@ -59,6 +60,7 @@ CASES: list[tuple[str, str, list[str]]] = [
     ("gantt",           TASKS,    ["gantt", "--start", "start", "--end", "end", "--label", "task",
                                    "--status", "status", "--progress", "progress"]),
     ("tree",            BOOKS,    ["tree", "--path", "category/status/title"]),
+    ("graph",           LINKS,    ["graph"]),
     ("calendar",        EXPENSES, ["calendar", "--date", "date", "--value", "amount"]),
     # timeseries
     ("time-summary",    EXPENSES, ["time-summary", "--date", "date"]),

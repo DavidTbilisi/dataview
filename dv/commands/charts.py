@@ -12,6 +12,7 @@ from dv.app import (
     ds as _ds,
 )
 from dv.core.errors import DvError
+from dv.core.graph import load_graph
 from dv.core.query import require_columns, require_numeric, run_query
 from dv.core.sql import ident, order_by_agg
 from dv.core.stats import (
@@ -26,6 +27,7 @@ from dv.render.box import render_box
 from dv.render.calendar import render_calendar
 from dv.render.charts import render_bar, render_composition, render_scatter, render_sparkline
 from dv.render.gantt import render_gantt
+from dv.render.graph import render_graph
 from dv.render.heatmap import render_heatmap
 from dv.render.histogram import render_histogram
 from dv.render.table import render_table
@@ -267,6 +269,21 @@ def tree(
     path_cols = require_columns(ds, *path_cols)
     col_expr = ", ".join(ident(c) for c in path_cols)
     render_tree(run_query(ds, f"SELECT {col_expr} FROM data").rows, path_cols=path_cols)
+
+
+@app.command()
+def graph(
+    source: str = typer.Option("source", "--from", help="Column naming where each link starts"),
+    target: str = typer.Option("target", "--to", help="Column naming where it leads"),
+    node: str | None = typer.Option(None, "--node", help="Show only what surrounds this node"),
+    depth: int = typer.Option(1, "--depth", help="How many links away from --node to go"),
+    limit: int | None = typer.Option(None, "--limit", "-l", help="Most nodes to draw"),
+):
+    """Draw links between nodes as a flowchart, from one row per link."""
+    ds = _ds()
+    source, target = require_columns(ds, source, target)
+    render_graph(load_graph(ds, source, target, limit_or_default(limit, 30), node, depth),
+                 title=f"{source} {charset().arrow} {target}")
 
 
 @app.command()
