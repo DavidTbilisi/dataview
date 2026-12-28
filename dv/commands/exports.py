@@ -39,15 +39,18 @@ def diff(
         raise DvError(f"File not found: {other}")
     # The filter names the data dv is looking at, so it applies to both sides.
     ds_b = make_datasource(other, where=_where())
-    require_columns(ds_a, key)
+    [key] = require_columns(ds_a, key)
     require_columns(ds_b, key)
 
     result_a = run_query(ds_a, "SELECT * FROM data")
     result_b = run_query(ds_b, "SELECT * FROM data")
     cols = result_a.columns
+    # The two files may spell a column in different case; compare under A's.
+    spelling = {c.lower(): c for c in cols}
+    rows_b = [{spelling.get(c.lower(), c): v for c, v in r.items()} for r in result_b.rows]
     render_diff(
         result_a.rows,
-        result_b.rows,
+        rows_b,
         key=key,
         columns=cols,
         title=f"DIFF: {ds_a.path.name} {charset().arrow} {other.name}",
@@ -115,7 +118,7 @@ def alias(name: str = typer.Argument(..., help="Alias name defined in .dv.yml"))
     sum_col = spec.get("sum")
     avg_col = spec.get("avg")
     limit = int(spec.get("limit", 20))
-    require_columns(ds, group_col, sum_col, avg_col)
+    group_col, sum_col, avg_col = require_columns(ds, group_col, sum_col, avg_col)
 
     agg, value_col, label = agg_expr(sum_col, avg_col)
     g = ident(group_col)

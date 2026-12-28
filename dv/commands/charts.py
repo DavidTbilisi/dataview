@@ -46,7 +46,7 @@ def bar(
     ds = _ds()
     limit = limit_or_default(limit, 20)
     width = chart_width(width)
-    require_columns(ds, column, sum_col, avg_col)
+    column, sum_col, avg_col = require_columns(ds, column, sum_col, avg_col)
     if sum_col:
         sql     = (f'SELECT "{column}", sum("{sum_col}") as val FROM data '
                    f'GROUP BY "{column}" {order_by_agg("val", column)} LIMIT {limit}')
@@ -75,7 +75,7 @@ def hist(
     """Show a histogram of a numeric column."""
     ds = _ds()
     width = chart_width(width)
-    require_numeric(ds, column)
+    [column] = require_numeric(ds, column)
     render_histogram(numeric_bins(ds, column, bins), title=column, width=width)
 
 
@@ -89,7 +89,7 @@ def scatter(
     """Show a scatter plot of two numeric columns."""
     ds = _ds()
     width = chart_width(width)
-    require_numeric(ds, x_col, y_col)
+    x_col, y_col = require_numeric(ds, x_col, y_col)
     render_scatter(scatter_grid(ds, x_col, y_col),
                    x_label=x_col, y_label=y_col, width=width, height=height)
 
@@ -102,8 +102,8 @@ def spark(
 ):
     """Show a sparkline of a numeric column."""
     ds = _ds()
-    require_numeric(ds, column)
-    require_columns(ds, by)
+    [column] = require_numeric(ds, column)
+    [by] = require_columns(ds, by)
     # A sparkline is one glyph wide per point, so ask for no more points than
     # fit on a line: without this a large column became a one-line wall of text.
     points = chart_width(width) or max(20, (console.width or 80) - 4)
@@ -124,7 +124,7 @@ def composition(
     ds = _ds()
     limit = limit_or_default(limit, 20)
     width = chart_width(width)
-    require_columns(ds, column, sum_col)
+    column, sum_col = require_columns(ds, column, sum_col)
     if sum_col:
         sql   = (f'SELECT "{column}", sum("{sum_col}") as val FROM data '
                  f'GROUP BY "{column}" {order_by_agg("val", column)} LIMIT {limit}')
@@ -149,7 +149,7 @@ def box(
     """Show a box plot (min, q1, median, q3, max) for a numeric column."""
     ds     = _ds()
     width = chart_width(width)
-    require_numeric(ds, column)
+    [column] = require_numeric(ds, column)
     render_box(box_stats(ds, column), title=column, width=width)
 
 
@@ -161,7 +161,7 @@ def outliers(
     """Show outliers using IQR rule (values outside Q1 - 1.5·IQR or Q3 + 1.5·IQR)."""
     ds = _ds()
     limit = limit_or_default(limit, 50)
-    require_numeric(ds, column)
+    [column] = require_numeric(ds, column)
     c = ident(column)
     sql = f"""
         WITH stats AS (
@@ -203,7 +203,7 @@ def heatmap(
 ):
     """Show a heatmap of two categorical columns."""
     ds = _ds()
-    require_columns(ds, row_col, col_col)
+    row_col, col_col = require_columns(ds, row_col, col_col)
     render_heatmap(cross_counts(ds, row_col, col_col),
                    title=f"{row_col} {charset().times} {col_col}")
 
@@ -218,7 +218,7 @@ def timeline(
     """Show a timeline chart."""
     ds = _ds()
     width = chart_width(width)
-    require_columns(ds, start, end, label)
+    start, end, label = require_columns(ds, start, end, label)
     result = run_query(ds, f'SELECT "{label}", "{start}", "{end}" FROM data ORDER BY "{start}"')
     render_timeline(result.rows, start_col=start, end_col=end, label_col=label, width=width)
 
@@ -235,7 +235,8 @@ def gantt(
     """Show a Gantt chart with status-based bar styling."""
     ds = _ds()
     width = chart_width(width)
-    require_columns(ds, start, end, label, status, progress_col)
+    start, end, label, status, progress_col = require_columns(
+        ds, start, end, label, status, progress_col)
     cols = [label, start, end]
     if status:
         cols.append(status)
@@ -263,7 +264,7 @@ def tree(
     path_cols = [c.strip() for c in path.split("/") if c.strip()]
     if not path_cols:
         raise DvError("Empty --path", hint="Use --path col1/col2/col3")
-    require_columns(ds, *path_cols)
+    path_cols = require_columns(ds, *path_cols)
     col_expr = ", ".join(ident(c) for c in path_cols)
     render_tree(run_query(ds, f"SELECT {col_expr} FROM data").rows, path_cols=path_cols)
 
@@ -275,6 +276,6 @@ def calendar(
 ):
     """Show a calendar heatmap (weekday × month grid)."""
     ds     = _ds()
-    require_columns(ds, date_col, value_col)
+    date_col, value_col = require_columns(ds, date_col, value_col)
     render_calendar(daily_totals(ds, date_col, value_col),
                     title=f"{value_col or 'activity'} calendar")

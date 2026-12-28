@@ -456,3 +456,57 @@ def test_export_md_keeps_the_table_intact(tmp_path):
     # Every row of both tables has the same cell count as its header.
     widths = {line.count("|") - line.count(r"\|") for line in schema_rows}
     assert widths == {5, 7}, widths
+
+
+# ── Column names in any case ──────────────────────────────────────────────────
+
+@pytest.mark.parametrize(("name", "path", "argv"), CASES, ids=[c[0] for c in CASES])
+def test_column_names_match_in_any_case(tmp_path, name, path, argv):
+    """A file headed `Category` answers to `category`, with identical numbers."""
+    header, rest = Path(path).read_text().split("\n", 1)
+    src = tmp_path / Path(path).name
+    src.write_text(header.upper() + "\n" + rest)
+    argv = [str(tmp_path / "out") if name.startswith("export") else a for a in argv]
+    got = run([str(src), *argv]).output.lower()
+    want = run([path, *argv]).output.lower()
+    assert sorted(re.findall(r"\d[\d,.]*", got)) == sorted(re.findall(r"\d[\d,.]*", want))
+
+
+def test_diff_matches_columns_across_case(tmp_path):
+    other = tmp_path / "upper.csv"
+    (tmp_path / "a.csv").write_text("id,qty\n1,5\n2,6\n")
+    other.write_text("ID,QTY\n1,5\n2,7\n")
+    text = run([str(tmp_path / "a.csv"), "diff", str(other), "--key", "Id"]).output
+    assert re.search(r"Changed:\s+1", text), text
+
+
+# ── Signed amounts ────────────────────────────────────────────────────────────
+
+_SIGNED = ("date,category,amount\n2026-01-01,salary,3000\n2026-01-02,food,-50\n"
+           "2026-01-09,rent,-900\n2026-02-03,food,-70\n2026-02-04,fee,0\n2026-02-05,void,\n")
+_TYPED = ("date,category,amount,type\n2026-01-01,salary,3000,income\n2026-01-02,food,50,expense\n"
+          "2026-01-09,rent,900,expense\n2026-02-03,food,70,expense\n"
+          "2026-02-04,fee,0,\n2026-02-05,void,,\n")
+
+
+@pytest.mark.parametrize("argv", [
+    ["money-summary"], ["expenses-by", "category"], ["income-expense"], ["largest"],
+    ["burn-rate", "--budget", "500"], ["money-report"], ["drill", "food"],
+    ["spend-by-weekday"], ["note-analysis", "--note", "category"], ["forecast"],
+    ["fixed-variable"], ["subscriptions", "--note", "category"],
+], ids=lambda a: a[0])
+def test_signed_amounts_read_like_a_typed_file(tmp_path, argv):
+    """A bank export without a type column must give the same answer as one with it."""
+    signed, typed = tmp_path / "signed.csv", tmp_path / "typed.csv"
+    signed.write_text(_SIGNED)
+    typed.write_text(_TYPED)
+    got = runner.invoke(app, [str(signed), *argv], catch_exceptions=False)
+    assert "negative amounts as expenses" in ANSI_RE.sub("", got.stderr).replace("\n", " ")
+    want = runner.invoke(app, [str(typed), *argv], catch_exceptions=False)
+    assert got.stdout.replace("signed", "typed").split() == want.stdout.split()
+
+
+def test_unsigned_file_without_a_type_column_is_all_spending():
+    result = runner.invoke(app, [EXPENSES, "money-summary"], catch_exceptions=False)
+    assert "negative amounts" not in result.stderr
+    assert re.search(r"expenses\s+6,700\.50", ANSI_RE.sub("", result.stdout))

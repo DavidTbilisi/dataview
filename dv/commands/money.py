@@ -44,7 +44,7 @@ from dv.render.money import (
     render_subscriptions,
 )
 from dv.render.table import render_table
-from dv.render.theme import console
+from dv.render.theme import console, warn
 
 MONTH_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
               "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
@@ -102,19 +102,49 @@ class Money:
         """Resolve the shared context, checking `amount`, `date` and `needs` exist."""
         extra = (needs,) if isinstance(needs, str) else tuple(needs)
         ds = _ds()
-        require_columns(ds, amount, date, *extra)
+        amount, date, *_ = require_columns(ds, amount, date, *extra)
         # get_schema walks the whole table to count nulls and distinct values,
         # so it is taken once here and the names kept - `has` is asked several
         # times per command and must not pay for a scan each time.
-        return cls(
+        types = {c.name: c.inferred_type for c in get_schema(ds).columns}
+        m = cls(
             ds=ds, amount=amount, type_col=type_col, expense_val=expense_val,
-            income_val=income_val, date=date,
-            columns=frozenset(c.name for c in get_schema(ds).columns),
+            income_val=income_val, date=date, columns=frozenset(types),
         )
+        m.type_col = m.name(type_col)
+        if not m.has_type and types[amount] in ("integer", "float"):
+            m._split_signed()
+        return m
+
+    def _split_signed(self) -> None:
+        """Give a signed bank export the type column the commands expect.
+
+        With no type column, a negative amount is the only thing marking a row
+        as spending. Rewriting dv's in-memory copy once means every query below
+        handles such a file without knowing about signs.
+        """
+        a, t = ident(self.amount), ident(self.type_col)
+        if not self.query(f"SELECT count(*) AS n FROM data WHERE {a} < 0")[0]["n"]:
+            return
+        self.query(
+            f"CREATE OR REPLACE TABLE data AS SELECT * REPLACE (abs({a}) AS {a}), "
+            f"CASE WHEN {a} < 0 THEN {lit(self.expense_val)} "
+            f"WHEN {a} > 0 THEN {lit(self.income_val)} END AS {t} FROM data"
+        )
+        self.columns |= {self.type_col}
+        warn(
+            f"No {self.type_col!r} column: reading negative amounts as expenses, "
+            "positive as income.",
+            hint=f"If negatives are refunds here, leave them out: --where '{a} > 0'",
+        )
+
+    def name(self, column: str) -> str:
+        """The file's spelling of a column, or `column` itself if it has none."""
+        return next((c for c in self.columns if c.lower() == column.lower()), column)
 
     def has(self, column: str) -> bool:
         """Whether the file carries an optional column, like `subcategory`."""
-        return column in self.columns
+        return self.name(column) in self.columns
 
     # -- SQL fragments --------------------------------------------------------
 
@@ -149,6 +179,7 @@ class Money:
 
     def expense_totals(self, column: str, limit: int | None = None) -> list[tuple[str, float]]:
         """Expenses grouped by a column, largest first."""
+        column = self.name(column)
         cap = f" LIMIT {int(limit)}" if limit is not None else ""
         rows = self.query(
             f"SELECT {ident(column)}, sum({ident(self.amount)}) AS total "
@@ -275,7 +306,8 @@ def money_summary(
     accounts: list[str] = []
     if m.has("account"):
         accounts = [str(r["account"]) for r in m.query(
-            "SELECT DISTINCT account FROM data WHERE account IS NOT NULL ORDER BY account")]
+            "SELECT DISTINCT account AS account FROM data "
+            "WHERE account IS NOT NULL ORDER BY account")]
 
     render_money_summary(
         income, float(stats["total"]), int(stats["cnt"]),
@@ -403,6 +435,7 @@ def money_report(
 ):
     """Full money report: summary, expenses by category, cashflow."""
     m = Money.load(amount_col, type_col, expense_val, income_val, date_col, needs=category_col)
+    category_col = m.name(category_col)
 
     in_month = f"strftime({ident(date_col)}::DATE, '%Y-%m') = {lit(month)}"
     and_month = f" AND {in_month}" if month else ""
@@ -469,6 +502,7 @@ def drill(
 
     subcats: list[tuple[str, float]] = []
     has_subcat = m.has(subcat_col)
+    subcat_col = m.name(subcat_col)
     if has_subcat:
         subcats = [(str(r[subcat_col]), float(r["t"])) for r in m.query(
             f"SELECT {ident(subcat_col)}, SUM({ident(amount_col)}) AS t FROM data {where} "

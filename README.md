@@ -251,6 +251,8 @@ dv examples/expenses.csv compare-periods --date date --value amount --period mon
 ### Money analysis
 
 Designed for files with `date`, `type` (income/expense), `category`, and `amount` columns.
+Without a `type` column, negative amounts are read as expenses and positive ones as income;
+a file with no negative amounts is treated as all spending.
 All commands degrade gracefully when the `type` column is absent.
 
 - `money-summary` — income, expenses, saved, savings rate, cashflow status

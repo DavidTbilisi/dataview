@@ -249,23 +249,31 @@ def columns(ds: DataSource) -> list[str]:
     ]
 
 
-def require_columns(ds: DataSource, *names: str | None) -> None:
-    """Raise a friendly DvError if any named column is missing."""
+def require_columns(ds: DataSource, *names: str | None) -> list[str | None]:
+    """Return the names as the file spells them, or raise a friendly DvError.
+
+    SQL matches column names in any case but result rows are keyed by the
+    file's spelling, so callers must carry on with the names returned here.
+    """
     available = columns(ds)
     lowered = {c.lower(): c for c in available}
+    resolved: list[str | None] = []
     for name in names:
         if name is None or name in available:
+            resolved.append(name)
             continue
         if name.lower() in lowered:
+            resolved.append(lowered[name.lower()])
             continue
         close = difflib.get_close_matches(name, available, n=1, cutoff=0.6)
         hint = f"Did you mean {close[0]!r}?" if close else f"Available: {', '.join(available)}"
         raise DvError(f"Unknown column {name!r}", hint=hint)
+    return resolved
 
 
-def require_numeric(ds: DataSource, *names: str | None) -> None:
-    """Raise a friendly DvError if any named column is not numeric."""
-    require_columns(ds, *names)
+def require_numeric(ds: DataSource, *names: str | None) -> list[str | None]:
+    """Like `require_columns`, but also rejects non-numeric columns."""
+    resolved = require_columns(ds, *names)
     conn = get_connection(ds)
     types = dict(
         conn.execute(
@@ -275,7 +283,7 @@ def require_numeric(ds: DataSource, *names: str | None) -> None:
         ).fetchall()
     )
     numeric = ("INT", "DEC", "DOUBLE", "FLOAT", "REAL", "NUMERIC", "HUGEINT")
-    for name in names:
+    for name in resolved:
         if name is None:
             continue
         t = str(types.get(name, "")).upper()
@@ -284,6 +292,7 @@ def require_numeric(ds: DataSource, *names: str | None) -> None:
                 f"Column {name!r} is not numeric (type {t or 'unknown'})",
                 hint="This command needs a numeric column.",
             )
+    return resolved
 
 
 def run_table_query(
@@ -295,12 +304,12 @@ def run_table_query(
     desc: bool = False,
 ) -> ResultView:
     if columns:
-        require_columns(ds, *columns)
+        columns = require_columns(ds, *columns)
         col_expr = ", ".join(ident(c) for c in columns)
     else:
         col_expr = "*"
     if sort:
-        require_columns(ds, sort)
+        [sort] = require_columns(ds, sort)
     sql = f"SELECT {col_expr} FROM {ident(ds.table_name)}"
     if where:
         sql += f" WHERE {where}"

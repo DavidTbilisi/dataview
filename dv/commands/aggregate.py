@@ -48,7 +48,7 @@ def group_by(
     """Group by a column with optional aggregation."""
     ds = _ds()
     limit = limit_or_default(limit, 50)
-    require_columns(ds, column, sum_col, avg_col)
+    column, sum_col, avg_col = require_columns(ds, column, sum_col, avg_col)
 
     c = ident(column)
     agg, agg_col, _ = agg_expr(sum_col, avg_col)
@@ -72,7 +72,7 @@ def pivot(
 ):
     """Cross-tabulate two columns. Date columns are auto-bucketed by month."""
     ds = _ds()
-    require_columns(ds, row_col, col_col, sum_col, avg_col)
+    row_col, col_col, sum_col, avg_col = require_columns(ds, row_col, col_col, sum_col, avg_col)
     schema_info = get_schema(ds)
 
     col_type = next((c.inferred_type for c in schema_info.columns if c.name == col_col), "text")
@@ -143,7 +143,7 @@ def top(
     """Show top values ranked by a numeric sum, with share %."""
     ds = _ds()
     limit = limit_or_default(limit, 10)
-    require_columns(ds, column, by)
+    column, by = require_columns(ds, column, by)
     sql = (f'SELECT "{column}", sum("{by}") as total FROM data '
            f'GROUP BY "{column}" {order_by_agg("total", column)} LIMIT {limit}')
     result = run_query(ds, sql)

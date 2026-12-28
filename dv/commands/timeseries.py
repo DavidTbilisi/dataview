@@ -35,7 +35,7 @@ def time_summary(
 ):
     """Show time range, active days, and breakdown by month and weekday."""
     ds     = _ds()
-    require_columns(ds, date_col)
+    [date_col] = require_columns(ds, date_col)
     result = run_query(ds, f'SELECT "{date_col}" FROM data WHERE "{date_col}" IS NOT NULL')
     render_time_summary(result.rows, date_col=date_col)
 
@@ -51,7 +51,7 @@ def time_cmd(
     """Aggregate data by time bucket (day, week, month, year, hour, weekday)."""
     ds = _ds()
     limit = limit_or_default(limit, 100)
-    require_columns(ds, date_col, sum_col, avg_col)
+    date_col, sum_col, avg_col = require_columns(ds, date_col, sum_col, avg_col)
 
     p_expr = period_expr(date_col, by)
     agg, val_col, _ = agg_expr(sum_col, avg_col, alias="value")
@@ -88,7 +88,7 @@ def by_hour(
 ):
     """Show activity distribution by hour of day (00–23)."""
     ds = _ds()
-    require_columns(ds, date_col, sum_col)
+    date_col, sum_col = require_columns(ds, date_col, sum_col)
     agg = f'sum("{sum_col}") as value' if sum_col else "count(*) as value"
     sql = f"""
         SELECT CAST(EXTRACT(hour FROM "{date_col}") AS INTEGER) AS hour, {agg}
@@ -111,7 +111,7 @@ def streak(
 ):
     """Show streak analysis: current streak, best streak, consistency."""
     ds    = _ds()
-    require_columns(ds, date_col)
+    [date_col] = require_columns(ds, date_col)
     cond  = f' WHERE "{date_col}" IS NOT NULL'
     if where:
         cond += f" AND ({where})"
@@ -125,7 +125,7 @@ def gaps(
 ):
     """Show gaps between consecutive events."""
     ds     = _ds()
-    require_columns(ds, date_col)
+    [date_col] = require_columns(ds, date_col)
     result = run_query(ds, f'SELECT "{date_col}" FROM data '
                            f'WHERE "{date_col}" IS NOT NULL ORDER BY "{date_col}"')
     render_gaps(result.rows, date_col=date_col)
@@ -139,7 +139,7 @@ def compare_periods(
 ):
     """Show period-over-period comparison with % change."""
     ds = _ds()
-    require_columns(ds, date_col, value_col)
+    date_col, value_col = require_columns(ds, date_col, value_col)
     if period == "month":
         p_expr = f"strftime(\"{date_col}\"::DATE, '%Y-%m')"
     elif period == "year":
@@ -169,7 +169,7 @@ def weekmap(
 ):
     """Show a week × weekday grid heatmap."""
     ds     = _ds()
-    require_columns(ds, date_col, value_col)
+    date_col, value_col = require_columns(ds, date_col, value_col)
     cols   = f'"{date_col}"' + (f', "{value_col}"' if value_col else "")
     result = run_query(ds, f"SELECT {cols} FROM data WHERE \"{date_col}\" IS NOT NULL")
     render_weekmap(result.rows, date_col=date_col, value_col=value_col,
@@ -185,7 +185,7 @@ def rolling(
 ):
     """Show values with rolling average overlay."""
     ds = _ds()
-    require_columns(ds, date_col, value_col)
+    date_col, value_col = require_columns(ds, date_col, value_col)
     p_expr = period_expr(date_col, by)
     sql = f"""
         SELECT {p_expr} AS period, sum("{value_col}") AS total
@@ -205,7 +205,7 @@ def cumulative(
 ):
     """Show cumulative running total over time."""
     ds = _ds()
-    require_columns(ds, date_col, value_col)
+    date_col, value_col = require_columns(ds, date_col, value_col)
     p_expr = period_expr(date_col, by)
     sql = f"""
         SELECT {p_expr} AS period, sum("{value_col}") AS total
@@ -224,7 +224,7 @@ def duration(
 ):
     """Show distribution of durations between two date columns."""
     ds     = _ds()
-    require_columns(ds, start, end)
+    start, end = require_columns(ds, start, end)
     result = run_query(ds, f'SELECT "{start}", "{end}" FROM data '
                            f'WHERE "{start}" IS NOT NULL AND "{end}" IS NOT NULL')
     render_duration_summary(result.rows, start_col=start, end_col=end)
@@ -238,7 +238,7 @@ def before_after(
 ):
     """Compare stats before and after a cutoff date."""
     ds = _ds()
-    require_columns(ds, date_col, value_col)
+    date_col, value_col = require_columns(ds, date_col, value_col)
     r_before = run_query(ds, f'SELECT "{value_col}" FROM data WHERE "{date_col}" < {lit(cutoff)}')
     r_after  = run_query(ds, f'SELECT "{value_col}" FROM data WHERE "{date_col}" >= {lit(cutoff)}')
     render_before_after(r_before.rows, r_after.rows, value_col=value_col, cutoff_str=cutoff)
@@ -251,7 +251,7 @@ def countdown(
 ):
     """Show days until (or since) each deadline."""
     ds   = _ds()
-    require_columns(ds, date_col, label_col)
+    date_col, label_col = require_columns(ds, date_col, label_col)
     sql  = f'SELECT * FROM data ORDER BY "{date_col}"'
     rows = run_query(ds, sql).rows
     render_countdown(rows, date_col=date_col, label_col=label_col)
@@ -267,7 +267,7 @@ def sessions(
     """Multi-day intraday session timeline (24h ruler per day)."""
     ds   = _ds()
     width = chart_width(width)
-    require_columns(ds, start_col, end_col, label_col)
+    start_col, end_col, label_col = require_columns(ds, start_col, end_col, label_col)
     sql  = f'SELECT * FROM data ORDER BY "{start_col}"'
     rows = run_query(ds, sql).rows
     render_sessions(rows, start_col=start_col, end_col=end_col, label_col=label_col, width=width)
