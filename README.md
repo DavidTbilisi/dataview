@@ -27,6 +27,14 @@ Run with:
 uv run dv --help
 ```
 
+To have `dv` in every directory, install it as a tool. It keeps reading the code
+here, so changes take effect without installing again:
+
+```bash
+uv tool install --editable .
+dv --help
+```
+
 ## CLI shape
 
 ```bash
@@ -44,6 +52,7 @@ Global flags:
 --where, -w <sql>  filter the rows every command sees
 --table <name>     pick a table inside a multi-table SQLite/DuckDB file
 --format, -f <fmt> read the input as this format instead of guessing
+--decimal <mark>   the decimal mark in a CSV's numbers: `--decimal ,` for 1,5
 --theme <name>     colours for this run; `dv themes` lists them
 ```
 
@@ -406,6 +415,18 @@ dv data.parquet summary
 
 Text formats also read gzipped: `.csv.gz`, `.tsv.gz`, `.json.gz`, `.jsonl.gz`.
 
+A CSV that writes numbers as `1,5` reads them as text, so say what the comma is:
+
+```bash
+dv --decimal , export.csv describe
+```
+
+or set `decimal: ","` in `.dv.yml` for every file beside it. Grouped numbers such
+as `1.234,56` then read as numbers too, in a column where every value is grouped
+in threes - so `10.0.0.1` stays text. `--decimal .` does the same for `1,234.56`.
+Checking that takes the whole column, so with `--decimal` even `head` reads the
+whole file first.
+
 A SQLite or DuckDB file with one table loads it as `data`. With several, pass
 `--table <name>` to choose; the others stay queryable under their own names, so
 `query` can join across them:
@@ -458,6 +479,7 @@ default_limit: 50        # rows when a command has no --limit of its own
 unicode: true            # overridden by --unicode / --ascii
 date_format: "%Y-%m-%d"  # how dates are displayed
 theme: neon              # colours for this project; see Themes
+decimal: ","             # for CSVs that write 1,5; overridden by --decimal
 charts:
   width: 60              # default chart width
 aliases:                 # saved views, run with: dv <file> alias <name>

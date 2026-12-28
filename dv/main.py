@@ -24,6 +24,32 @@ from dv.core.stdin import STDIN_ARG
 from dv.render.json_out import flush as flush_json
 from dv.render.theme import err_console
 
+# The headings `dv --help` lists the commands under, in this order: the README's.
+# By module, so that a new command is listed with its neighbours.
+_PANELS = {
+    "inspect":    "Inspect and query",
+    "aggregate":  "Aggregation",
+    "charts":     "Charts and visuals",
+    "timeseries": "Time analysis",
+    "money":      "Money analysis",
+    "exports":    "Compare and export",
+    "tui":        "Interactive screen and themes",
+    "themes":     "Interactive screen and themes",
+}
+
+
+def _group_help() -> None:
+    def module(command) -> str:
+        return command.callback.__module__.rpartition(".")[2]
+
+    # Typer lists panels in the order their first command was registered.
+    app.registered_commands.sort(key=lambda c: list(_PANELS).index(module(c)))
+    for command in app.registered_commands:
+        command.rich_help_panel = _PANELS[module(command)]
+
+
+_group_help()
+
 
 def cli() -> None:
     """Console-script entry point.
@@ -54,11 +80,13 @@ def cli() -> None:
 # of them is also a per-command option, so seeing one later is always the
 # position mistake rather than a real flag. `--where` is deliberately absent:
 # `table` and `streak` take one of their own, and the two compose.
-_GLOBAL_ONLY = {"--json", "--unicode", "--ascii", "--table", "--format", "--theme"}
+_GLOBAL_ONLY = {"--json", "--unicode", "--ascii", "--table", "--format", "--theme",
+                "--decimal"}
 
 # Global options whose value is the next argument, needed to tell an option's
 # value apart from the input file when scanning argv.
-_GLOBAL_VALUE_OPTS = {"--table", "--where", "-w", "--format", "-f", "--also", "--theme"}
+_GLOBAL_VALUE_OPTS = {"--table", "--where", "-w", "--format", "-f", "--also", "--theme",
+                      "--decimal"}
 
 
 def _command_names() -> set[str]:

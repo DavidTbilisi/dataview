@@ -10,6 +10,7 @@
 # unicode: true            # overridden by --unicode / --ascii
 # date_format: "%d %b %Y"  # how dates are displayed
 # theme: neon              # colours for this project; list them with: dv themes
+# decimal: ","             # for CSVs that write 1,5; overridden by --decimal
 # charts:
 #   width: 60              # default chart width
 

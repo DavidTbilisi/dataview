@@ -112,7 +112,10 @@ def make_datasource(
     stream: bool = False,
     format: str | None = None,
     files: list[Path] | None = None,
+    decimal: str | None = None,
 ) -> DataSource:
+    if decimal not in (None, ".", ","):
+        raise DvError(f"Unknown decimal mark {decimal!r}", hint="Use , or .")
     if files is None:
         files = expand_glob(path) if is_glob(path) else [path]
     elif len(files) > 1 and not is_glob(path):
@@ -127,4 +130,4 @@ def make_datasource(
             hint="Databases hold their own tables; name a single file.",
         )
     return DataSource(path=path, format=fmt, source_table=table,
-                      where=where, stream=stream, files=files)
+                      where=where, stream=stream, files=files, decimal=decimal)

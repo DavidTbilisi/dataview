@@ -72,7 +72,8 @@ def ds(stream: bool = False) -> DataSource:
     elif not is_glob(path) and not path.exists():
         raise DvError(f"File not found: {path}")
     _source = make_datasource(path, table=_table, where=_where,
-                              stream=stream, format=fmt, files=files)
+                              stream=stream, format=fmt, files=files,
+                              decimal=_config.decimal)
     return _source
 
 
@@ -126,6 +127,10 @@ def main(
         "--where", "-w",
         help="SQL condition every command sees, e.g. --where \"amount > 100\".",
     )] = None,
+    decimal: Annotated[str | None, typer.Option(
+        "--decimal",
+        help="Decimal mark in a CSV's numbers, for files that write 1,5: --decimal ,",
+    )] = None,
     theme: Annotated[str | None, typer.Option(
         "--theme",
         help="Colour theme for this run; `dv themes` lists them.",
@@ -148,6 +153,8 @@ def main(
     )
     if unicode_ is not None:
         _config.unicode = unicode_
+    if decimal is not None:
+        _config.decimal = decimal
     # A terminal set to an older encoding cannot be sent block characters.
     set_charset(_config.unicode and console.encoding.lower().startswith("utf"))
     set_date_format(_config.date_format)

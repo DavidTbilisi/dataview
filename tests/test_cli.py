@@ -20,7 +20,9 @@ from typer.testing import CliRunner
 
 import dv.main  # noqa: F401  (registers all commands on the shared app)
 from dv.app import app
+from dv.core.detect import make_datasource
 from dv.core.errors import DvError
+from dv.core.schema import get_schema
 from dv.render.theme import console
 
 runner = CliRunner()
@@ -198,6 +200,53 @@ def test_other_formats_load(tmp_path, fmt):
            "parquet": "(FORMAT PARQUET)", "tsv": "(HEADER, DELIMITER '\\t')"}[fmt]
     )
     assert "category" in run([str(src), "schema"]).output
+
+
+def test_decimal_commas_read_as_numbers(tmp_path):
+    """`1,5` is text to DuckDB until it is told that the comma is the decimal mark."""
+    src = tmp_path / "eu.csv"
+    src.write_text("name;amount\nx;1,5\ny;2,5\n")
+    assert "No numeric columns" in run([str(src), "describe"]).output
+    assert "amount" in run(["--decimal", ",", str(src), "describe"]).output
+
+    (tmp_path / ".dv.yml").write_text('decimal: ","\n')
+    assert "amount" in run([str(src), "describe"]).output
+    assert "No numeric columns" in run(["--decimal", ".", str(src), "describe"]).output
+
+    with pytest.raises(DvError, match="Unknown decimal mark"):
+        runner.invoke(app, ["--decimal", ";", str(src), "describe"], catch_exceptions=False)
+
+
+def _types(path, decimal: str | None = None) -> dict[str, str]:
+    source = make_datasource(path, decimal=decimal)
+    return {c.name: c.inferred_type for c in get_schema(source).columns}
+
+
+def test_grouped_numbers_read_as_numbers(tmp_path):
+    """1.234,56 is a number; 10.0.0.1 and 1.2.3 only look like one to DuckDB's `thousands`."""
+    src = tmp_path / "eu.csv"
+    src.write_text("ip;ver;amount;mixed;whole\n"
+                   "10.0.0.1;1.2.3;1.234,56;12,5;1.000\n"
+                   "192.168.1.1;2.0.1;-2.000,00;1.250,75;25.000\n")
+    assert _types(src, ",") == {"ip": "text", "ver": "text", "amount": "float",
+                                "mixed": "float", "whole": "float"}
+
+    # The filter sees the numbers, and so does a command that only peeks at the file.
+    out = run(["--decimal", ",", "--where", "amount > 1000", str(src), "head"]).output
+    assert "10.0.0.1" in out and "192.168.1.1" not in out
+
+
+def test_grouped_numbers_with_a_decimal_point(tmp_path):
+    src = tmp_path / "us.csv"
+    src.write_text('name,amount\nx,"1,234.56"\ny,"12.5"\n')
+    assert _types(src)["amount"] == "text"
+    assert _types(src, ".")["amount"] == "float"
+
+
+def test_help_lists_every_command_under_a_heading():
+    out = run(["--help"]).output
+    assert out.index("Inspect and query") < out.index("Money analysis")
+    assert "─ Commands ─" not in out            # Typer's heading for a command with no panel
 
 
 def _make_sqlite(path, tables: dict[str, str]):

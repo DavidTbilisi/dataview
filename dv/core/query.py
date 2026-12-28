@@ -20,6 +20,11 @@ def _paths_literal(ds: DataSource) -> str:
     return "[" + ", ".join(quote_path(p) for p in paths) + "]"
 
 
+def _decimal_mark(ds: DataSource) -> str | None:
+    """The mark --decimal named, for the formats that write their numbers as text."""
+    return ds.decimal if ds.format in ("csv", "tsv") else None
+
+
 def _get_read_expr(ds: DataSource, filename_col: str | None = None) -> str:
     p = _paths_literal(ds)
     fmt = ds.format
@@ -31,6 +36,9 @@ def _get_read_expr(ds: DataSource, filename_col: str | None = None) -> str:
         opts = ", union_by_name=true"
         if filename_col:
             opts += f", filename={lit(filename_col)}"
+
+    if _decimal_mark(ds):
+        opts += f", decimal_separator={lit(ds.decimal)}"
 
     if fmt == "csv":
         return f"read_csv_auto({p}{opts})"
@@ -70,6 +78,40 @@ def _multi_file_select(conn: duckdb.DuckDBPyConnection, ds: DataSource) -> str:
     return f"SELECT * FROM {_get_read_expr(ds)}"
 
 
+def _read_grouped_numbers(conn: duckdb.DuckDBPyConnection, select: str, mark: str) -> str:
+    """Read `select` into a table whose grouped numbers are numbers, and return a SELECT of it.
+
+    1.234,56 is text to DuckDB even once it knows the comma is the decimal mark.
+    Its own `thousands` option reads it, but drops the dots from every column, so
+    that 10.0.0.1 becomes 10001. Here a column is converted only if every value
+    in it is grouped strictly in threes, which an address or a version is not.
+
+    The whole column has to be seen to know that, so the file is read in full
+    even for `head`.
+    """
+    group = "." if mark == "," else ","
+    number = rf"-?(\d{{1,3}}(\{group}\d{{3}})+|\d+)(\{mark}\d+)?"
+    conn.execute(f"CREATE TEMP TABLE _read AS {select}")
+    text = [ident(name) for name, kind, *_ in conn.execute("DESCRIBE _read").fetchall()
+            if kind == "VARCHAR"]
+    if text:
+        # At least one value has to be grouped: a column of plain digits that
+        # DuckDB chose to keep as text is not this function's to change.
+        grouped = conn.execute(
+            "SELECT " + ", ".join(
+                f"bool_and(regexp_full_match({c}, ?)) AND bool_or(contains({c}, ?))" for c in text
+            ) + " FROM _read",
+            [number, group] * len(text),
+        ).fetchone()
+        for c, yes in zip(text, grouped, strict=True):
+            if yes:
+                conn.execute(
+                    f"ALTER TABLE _read ALTER {c} TYPE DOUBLE USING "
+                    f"replace(replace({c}, {lit(group)}, ''), {lit(mark)}, '.')::DOUBLE"
+                )
+    return "SELECT * FROM _read"
+
+
 def get_connection(ds: DataSource) -> duckdb.DuckDBPyConnection:
     """Return the cached connection for this source, creating it on first use.
 
@@ -92,7 +134,14 @@ def get_connection(ds: DataSource) -> duckdb.DuckDBPyConnection:
     else:
         select = (_multi_file_select(conn, ds) if ds.multi
                   else f"SELECT * FROM {_get_read_expr(ds)}")
+        mark = _decimal_mark(ds)
+        if mark:
+            select = _read_grouped_numbers(conn, select, mark)
         _load(conn, ds, select)
+        if mark and not ds.stream:
+            # shortcut: the file is held twice while `data` is copied from this, so that
+            # --where filters the numbers; filter in place if such files get large.
+            conn.execute("DROP TABLE _read")
         _warn_if_unsplit(conn, ds)
 
     ds.connection = conn

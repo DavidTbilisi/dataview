@@ -38,7 +38,7 @@ def diff(
     if not other.exists():
         raise DvError(f"File not found: {other}")
     # The filter names the data dv is looking at, so it applies to both sides.
-    ds_b = make_datasource(other, where=_where())
+    ds_b = make_datasource(other, where=_where(), decimal=ds_a.decimal)
     [key] = require_columns(ds_a, key)
     require_columns(ds_b, key)
 

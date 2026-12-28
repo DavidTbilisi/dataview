@@ -24,6 +24,7 @@ class Config:
     unicode: bool = True
     date_format: str = "%Y-%m-%d"
     theme: str | None = None           # None = the one picked with `dv themes`
+    decimal: str | None = None         # None = the dot; "," for files that write 1,5
     charts: ChartConfig = field(default_factory=ChartConfig)
     aliases: dict = field(default_factory=dict)
     budget: dict = field(default_factory=dict)
@@ -56,6 +57,8 @@ def _parse(path: Path) -> Config:
         cfg.date_format = str(data["date_format"])
     if data.get("theme"):
         cfg.theme = str(data["theme"])
+    if data.get("decimal"):
+        cfg.decimal = str(data["decimal"])
     if "charts" in data:
         charts = data["charts"] or {}
         width = charts.get("width")
