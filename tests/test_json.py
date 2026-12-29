@@ -193,3 +193,10 @@ def test_city_gives_every_lot_even_below_zero(tmp_path):
         {"row": "a", "column": "2026-01", "value": -7.0},
         {"row": "b", "column": "(none)", "value": 1.0},
         {"row": "b", "column": "2026-02", "value": 4.0}]
+
+
+@pytest.mark.parametrize("more", [[], ["--all"]], ids=["capped", "all"])
+def test_columns_sharing_a_name_keep_their_own_values(more):
+    """A join gives two `id` columns, and a row keyed by name has room for one."""
+    doc = run_json([EXPENSES, "query", "select 1 as a, 2 as a, 3 as a_1 limit 1", *more])
+    assert doc == [{"a": 1, "a_1": 2, "a_1_1": 3}]

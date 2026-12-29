@@ -243,11 +243,27 @@ def _warn_if_unsplit(conn: duckdb.DuckDBPyConnection, ds: DataSource) -> None:
         )
 
 
+def _names(description) -> list[str]:
+    """The result's column names, numbering any that repeat.
+
+    A row is a dict keyed by these, so `select a.id, b.id` would otherwise keep
+    one value and show it under both headings.
+    """
+    names: list[str] = []
+    for name, *_ in description:
+        new, n = name, 0
+        while new in names:
+            n += 1
+            new = f"{name}_{n}"
+        names.append(new)
+    return names
+
+
 def run_query(ds: DataSource, sql: str, params: list | None = None) -> ResultView:
     """Run SQL against the source. User values belong in `params`, not in `sql`."""
     conn = get_connection(ds)
     result = conn.execute(sql, params) if params else conn.execute(sql)
-    columns = [desc[0] for desc in result.description]
+    columns = _names(result.description)
     rows = [dict(zip(columns, row, strict=True)) for row in result.fetchall()]
     return ResultView(columns=columns, rows=rows)
 
@@ -264,7 +280,7 @@ def run_query_capped(ds: DataSource, sql: str, limit: int) -> ResultView:
     if result.description is None:      # a statement that returns no rows
         return ResultView(columns=[], rows=[])
 
-    cols = [desc[0] for desc in result.description]
+    cols = _names(result.description)
     fetched = result.fetchmany(limit + 1)
     truncated = len(fetched) > limit
     rows = [dict(zip(cols, row, strict=True)) for row in fetched[:limit]]
