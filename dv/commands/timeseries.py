@@ -99,7 +99,7 @@ def by_hour(
     """
     result = run_query(ds, sql)
     # Fill missing hours with 0
-    hour_map = {int(r["hour"]): float(r["value"]) for r in result.rows}
+    hour_map = {int(r["hour"]): float(r["value"] or 0) for r in result.rows}
     rows_full = [(f"{h:02d}", hour_map.get(h, 0)) for h in range(24)]
     render_bar(rows_full, title=f"{sum_col or 'events'} by hour")
 
@@ -193,7 +193,7 @@ def rolling(
         GROUP BY {p_expr} ORDER BY {p_expr}
     """
     result = run_query(ds, sql)
-    items  = [(str(r["period"]), float(r["total"])) for r in result.rows]
+    items  = [(str(r["period"]), float(r["total"] or 0)) for r in result.rows]
     render_rolling(items, window=window, title=f"{value_col} by {by}")
 
 
@@ -213,7 +213,7 @@ def cumulative(
         GROUP BY {p_expr} ORDER BY {p_expr}
     """
     result = run_query(ds, sql)
-    items  = [(str(r["period"]), float(r["total"])) for r in result.rows]
+    items  = [(str(r["period"]), float(r["total"] or 0)) for r in result.rows]
     render_cumulative(items, title=f"cumulative {value_col}")
 
 

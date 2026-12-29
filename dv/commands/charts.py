@@ -151,7 +151,7 @@ def composition(
         title = f"composition by {column}"
     result = run_query(ds, sql)
     render_composition(
-        [(r[column], float(r["val"])) for r in result.rows],
+        [(r[column], float(r["val"] or 0)) for r in result.rows],
         title=title,
         width=width,
     )

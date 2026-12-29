@@ -31,6 +31,8 @@ def render_bar(
         console.print("[dim]No data[/dim]")
         return
 
+    # A group whose every value is blank sums to nothing, which is drawn as no bar.
+    rows = [(k, v or 0) for k, v in rows]
     if sort:
         rows = sorted(rows, key=lambda r: r[1], reverse=True)
 
