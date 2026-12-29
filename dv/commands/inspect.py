@@ -28,7 +28,7 @@ def schema():
 
 
 @app.command()
-def head(n: int = typer.Option(10, "--lines", "-n", help="Number of rows")):
+def head(n: int = typer.Option(10, "--lines", "-n", min=0, help="Number of rows")):
     """Show first N rows."""
     ds = _ds(stream=True)
     render_table(run_table_query(ds, limit=n),

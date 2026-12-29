@@ -91,11 +91,11 @@ def numeric_cols(source: DataSource, *names: str | None) -> tuple[str, ...]:
 
 def limit_or_default(limit: int | None, fallback: int = 50) -> int:
     """Resolve a --limit: the flag wins, then .dv.yml, then the command's own default."""
-    if limit is not None:
-        return limit
-    if _config.default_limit is not None:
-        return _config.default_limit
-    return fallback
+    if limit is None:
+        limit = _config.default_limit if _config.default_limit is not None else fallback
+    if limit < 0:
+        raise DvError(f"A limit cannot be below zero, and this one is {limit}")
+    return limit
 
 
 def chart_width(width: int | None) -> int | None:
