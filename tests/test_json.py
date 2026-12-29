@@ -180,10 +180,13 @@ def test_command_level_where_is_not_mistaken_for_the_global_one():
     assert "transport" not in p.stdout
 
 
-def test_exporters_say_they_have_no_json_form(tmp_path):
-    p = _cli("--json", EXPENSES, "export-md", str(tmp_path / "r.md"))
+@pytest.mark.parametrize("command", ["export-md", "export-html"])
+def test_exporters_say_they_have_no_json_form(tmp_path, command):
+    """And say it first: a run that fails must not have written the report."""
+    p = _cli("--json", EXPENSES, command, str(tmp_path / "r.out"))
     assert p.returncode == 1
-    assert "not supported by 'export-md'" in p.stderr
+    assert f"not supported by '{command}'" in p.stderr
+    assert not (tmp_path / "r.out").exists()
 
 
 def test_city_gives_every_lot_even_below_zero(tmp_path):

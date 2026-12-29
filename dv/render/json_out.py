@@ -58,17 +58,22 @@ def _default(o):
     return str(o)
 
 
+def no_json_form(command: str | None = None) -> DvError:
+    """What a command with nothing to emit says - before it does anything, if it can."""
+    return DvError(
+        f"--json is not supported by {command!r}" if command
+        else "--json is not supported by this command",
+        hint="Every command that renders data supports it; the exporters "
+             "write a file instead, so use their own output path.",
+    )
+
+
 def flush(command: str | None = None) -> None:
     """Write the document. One section prints bare; several print keyed by name."""
     if not _enabled:
         return
     if not _sections:
-        raise DvError(
-            f"--json is not supported by {command!r}" if command
-            else "--json is not supported by this command",
-            hint="Every command that renders data supports it; the exporters "
-                 "write a file instead, so use their own output path.",
-        )
+        raise no_json_form(command)
     payload = _sections[0][1] if len(_sections) == 1 else dict(_sections)
     json.dump(payload, sys.stdout, default=_default, indent=2)
     sys.stdout.write("\n")
