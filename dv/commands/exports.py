@@ -24,6 +24,7 @@ from dv.core.stats import get_summary
 from dv.render.charts import render_bar
 from dv.render.diff import render_diff
 from dv.render.export import export_html, export_markdown
+from dv.render.json_out import json_mode, no_json_form
 from dv.render.table import render_table
 from dv.render.theme import charset, console
 
@@ -79,6 +80,8 @@ def _report_data(ds):
 @app.command(name="export-md")
 def export_md(output: Path = typer.Argument(..., help="Output markdown file")):
     """Export a Markdown report of the file."""
+    if json_mode():
+        raise no_json_form("export-md")     # before the file is written, not after
     ds = _ds()
     export_markdown(output, *_report_data(ds), where=_where())
     console.print(f"[green]OK[/green] wrote {output}")
@@ -87,6 +90,8 @@ def export_md(output: Path = typer.Argument(..., help="Output markdown file")):
 @app.command(name="export-html")
 def export_html_cmd(output: Path = typer.Argument(..., help="Output HTML file")):
     """Export a self-contained HTML report of the file."""
+    if json_mode():
+        raise no_json_form("export-html")
     ds = _ds()
     export_html(output, *_report_data(ds), where=_where())
     console.print(f"[green]OK[/green] wrote {output}")
