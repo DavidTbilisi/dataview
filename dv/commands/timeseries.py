@@ -36,7 +36,8 @@ def time_summary(
     """Show time range, active days, and breakdown by month and weekday."""
     ds     = _ds()
     [date_col] = require_columns(ds, date_col)
-    result = run_query(ds, f'SELECT "{date_col}" FROM data WHERE "{date_col}" IS NOT NULL')
+    d      = ident(date_col)
+    result = run_query(ds, f"SELECT {d} FROM data WHERE {d} IS NOT NULL")
     render_time_summary(result.rows, date_col=date_col)
 
 
@@ -89,11 +90,11 @@ def by_hour(
     """Show activity distribution by hour of day (00–23)."""
     ds = _ds()
     date_col, sum_col = require_columns(ds, date_col, sum_col)
-    agg = f'sum("{sum_col}") as value' if sum_col else "count(*) as value"
+    agg = f'sum({ident(sum_col)}) as value' if sum_col else "count(*) as value"
     sql = f"""
-        SELECT CAST(EXTRACT(hour FROM "{date_col}") AS INTEGER) AS hour, {agg}
+        SELECT CAST(EXTRACT(hour FROM {ident(date_col)}) AS INTEGER) AS hour, {agg}
         FROM data
-        WHERE "{date_col}" IS NOT NULL
+        WHERE {ident(date_col)} IS NOT NULL
         GROUP BY hour
         ORDER BY hour
     """
@@ -112,10 +113,10 @@ def streak(
     """Show streak analysis: current streak, best streak, consistency."""
     ds    = _ds()
     [date_col] = require_columns(ds, date_col)
-    cond  = f' WHERE "{date_col}" IS NOT NULL'
+    cond  = f' WHERE {ident(date_col)} IS NOT NULL'
     if where:
         cond += f" AND ({where})"
-    result = run_query(ds, f'SELECT "{date_col}" FROM data{cond} ORDER BY "{date_col}"')
+    result = run_query(ds, f'SELECT {ident(date_col)} FROM data{cond} ORDER BY {ident(date_col)}')
     render_streak(result.rows, date_col=date_col)
 
 
@@ -126,8 +127,8 @@ def gaps(
     """Show gaps between consecutive events."""
     ds     = _ds()
     [date_col] = require_columns(ds, date_col)
-    result = run_query(ds, f'SELECT "{date_col}" FROM data '
-                           f'WHERE "{date_col}" IS NOT NULL ORDER BY "{date_col}"')
+    result = run_query(ds, f'SELECT {ident(date_col)} FROM data '
+                           f'WHERE {ident(date_col)} IS NOT NULL ORDER BY {ident(date_col)}')
     render_gaps(result.rows, date_col=date_col)
 
 
@@ -143,9 +144,9 @@ def compare_periods(
     p_expr = period_expr(date_col, period)
 
     sql = f"""
-        SELECT {p_expr} AS period, sum("{value_col}") AS total
+        SELECT {p_expr} AS period, sum({ident(value_col)}) AS total
         FROM data
-        WHERE "{date_col}" IS NOT NULL
+        WHERE {ident(date_col)} IS NOT NULL
         GROUP BY {p_expr}
         ORDER BY {p_expr}
     """
@@ -163,8 +164,8 @@ def weekmap(
     """Show a week × weekday grid heatmap."""
     ds     = _ds()
     date_col, value_col = require_columns(ds, date_col, value_col)
-    cols   = f'"{date_col}"' + (f', "{value_col}"' if value_col else "")
-    result = run_query(ds, f"SELECT {cols} FROM data WHERE \"{date_col}\" IS NOT NULL")
+    cols   = ident(date_col) + (f", {ident(value_col)}" if value_col else "")
+    result = run_query(ds, f"SELECT {cols} FROM data WHERE {ident(date_col)} IS NOT NULL")
     render_weekmap(result.rows, date_col=date_col, value_col=value_col,
                    title=f"{value_col or 'activity'} weekmap")
 
@@ -181,8 +182,8 @@ def rolling(
     date_col, value_col = require_columns(ds, date_col, value_col)
     p_expr = period_expr(date_col, by)
     sql = f"""
-        SELECT {p_expr} AS period, sum("{value_col}") AS total
-        FROM data WHERE "{date_col}" IS NOT NULL
+        SELECT {p_expr} AS period, sum({ident(value_col)}) AS total
+        FROM data WHERE {ident(date_col)} IS NOT NULL
         GROUP BY {p_expr} ORDER BY {p_expr}
     """
     result = run_query(ds, sql)
@@ -201,8 +202,8 @@ def cumulative(
     date_col, value_col = require_columns(ds, date_col, value_col)
     p_expr = period_expr(date_col, by)
     sql = f"""
-        SELECT {p_expr} AS period, sum("{value_col}") AS total
-        FROM data WHERE "{date_col}" IS NOT NULL
+        SELECT {p_expr} AS period, sum({ident(value_col)}) AS total
+        FROM data WHERE {ident(date_col)} IS NOT NULL
         GROUP BY {p_expr} ORDER BY {p_expr}
     """
     result = run_query(ds, sql)
@@ -218,8 +219,8 @@ def duration(
     """Show distribution of durations between two date columns."""
     ds     = _ds()
     start, end = require_columns(ds, start, end)
-    result = run_query(ds, f'SELECT "{start}", "{end}" FROM data '
-                           f'WHERE "{start}" IS NOT NULL AND "{end}" IS NOT NULL')
+    result = run_query(ds, f'SELECT {ident(start)}, {ident(end)} FROM data '
+                           f'WHERE {ident(start)} IS NOT NULL AND {ident(end)} IS NOT NULL')
     render_duration_summary(result.rows, start_col=start, end_col=end)
 
 
@@ -232,8 +233,9 @@ def before_after(
     """Compare stats before and after a cutoff date."""
     ds = _ds()
     date_col, value_col = require_columns(ds, date_col, value_col)
-    r_before = run_query(ds, f'SELECT "{value_col}" FROM data WHERE "{date_col}" < {lit(cutoff)}')
-    r_after  = run_query(ds, f'SELECT "{value_col}" FROM data WHERE "{date_col}" >= {lit(cutoff)}')
+    values   = f"SELECT {ident(value_col)} FROM data WHERE {ident(date_col)}"
+    r_before = run_query(ds, f"{values} < {lit(cutoff)}")
+    r_after  = run_query(ds, f"{values} >= {lit(cutoff)}")
     render_before_after(r_before.rows, r_after.rows, value_col=value_col, cutoff_str=cutoff)
 
 

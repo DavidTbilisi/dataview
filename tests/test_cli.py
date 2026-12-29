@@ -725,3 +725,23 @@ def test_a_mistake_in_the_settings_is_explained(tmp_path, settings, argv, says):
     result = runner.invoke(app, [str(src), *argv])
     assert isinstance(result.exception, DvError), repr(result.exception)
     assert says in result.exception.message
+
+
+# ── Awkward column names ──────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("argv", [
+    ["bar", 'size "L"', "--sum", "amount"], ["composition", 'size "L"'],
+    ["top", 'size "L"', "--by", "amount"], ["report"],
+    ["timeline", "--start", 'the "day"', "--end", 'the "day"', "--label", 'size "L"'],
+    ["time-summary", "--date", 'the "day"'], ["streak", "--date", 'the "day"'],
+    ["by-hour", "--date", 'the "day"', "--sum", "amount"],
+    ["rolling", "--date", 'the "day"', "--value", "amount"],
+    ["weekmap", "--date", 'the "day"', "--value", "amount"],
+    ["before-after", "--date", 'the "day"', "--value", "amount", "--cutoff", "2026-01-02"],
+    ["countdown", "--date", 'the "day"', "--label", 'size "L"'],
+], ids=lambda a: a[0])
+def test_a_quote_in_a_column_name_is_just_part_of_the_name(tmp_path, argv):
+    src = tmp_path / "quoted.csv"
+    src.write_text('"size ""L""","the ""day""",amount\na,2026-01-01,1\nb,2026-01-02,2\n'
+                   'a,2026-01-03,3\n')
+    assert run([str(src), *argv]).output.strip()
