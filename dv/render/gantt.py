@@ -3,7 +3,7 @@ from datetime import date
 from rich.text import Text
 
 from dv.render.colour import hue, shaded
-from dv.render.common import bar_stops, section
+from dv.render.common import bar_stops, section, to_date
 from dv.render.json_out import emit, json_mode
 from dv.render.theme import charset, console
 
@@ -33,19 +33,6 @@ _STATUS_STYLE = {
     "milestone": "yellow",
     "todo":      "dim",
 }
-
-
-def _to_date(d) -> date | None:
-    if d is None:
-        return None
-    if isinstance(d, date) and not hasattr(d, 'hour'):
-        return d
-    if hasattr(d, 'date'):
-        return d.date()
-    try:
-        return date.fromisoformat(str(d)[:10])
-    except (ValueError, TypeError):
-        return None
 
 
 def _bar(
@@ -108,8 +95,8 @@ def render_gantt(
 
     parsed = []
     for i, r in enumerate(rows):
-        s = _to_date(r.get(start_col))
-        e = _to_date(r.get(end_col))
+        s = to_date(r.get(start_col))
+        e = to_date(r.get(end_col))
         if s is None or e is None:
             continue
         raw_status = str(r.get(status_col, "todo")).lower() if status_col else "todo"

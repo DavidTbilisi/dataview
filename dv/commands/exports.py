@@ -21,7 +21,7 @@ from dv.core.errors import DvError
 from dv.core.query import get_connection, require_columns, run_query
 from dv.core.schema import get_schema
 from dv.core.sql import agg_expr, ident, order_by_agg
-from dv.core.stats import get_summary
+from dv.core.stats import first_category, get_summary
 from dv.render.charts import render_bar
 from dv.render.diff import render_diff
 from dv.render.export import export_html, export_markdown
@@ -59,18 +59,8 @@ def _report_data(ds):
     schema_info = get_schema(ds)
     stats = get_summary(ds, schema_info)   # reuse the schema instead of recomputing
 
-    chart_rows = []
-    for col in schema_info.columns:
-        if col.inferred_type == "text" and col.unique <= 30:
-            result = run_query(
-                ds,
-                f"SELECT {ident(col.name)}, count(*) AS count FROM data "
-                f"GROUP BY {ident(col.name)} {order_by_agg('count', col.name)} LIMIT 20",
-            )
-            chart_rows.append((col.name, [(r[col.name], r["count"]) for r in result.rows]))
-            break
-
-    return schema_info, stats, chart_rows or None
+    top = first_category(ds, schema_info, most=30, limit=20)
+    return schema_info, stats, [top] if top else None
 
 
 @app.command(name="export-md")
@@ -132,5 +122,6 @@ def alias(name: str = typer.Argument(..., help="Alias name defined in .dv.yml"))
     )
     render_table(result, title=f"alias: {name}")
     if spec.get("bar", True) and result.rows:
-        render_bar([(str(r[group_col]), float(r[value_col] or 0)) for r in result.rows],
+        group, value = result.columns       # by place: the column may be called total too
+        render_bar([(str(r[group]), float(r[value] or 0)) for r in result.rows],
                    title=f"{label} by {group_col}")

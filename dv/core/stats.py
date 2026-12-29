@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from dv.core.datasource import DataSource
 from dv.core.query import get_connection
 from dv.core.schema import SchemaInfo, get_schema
-from dv.core.sql import ident, order_by_row
+from dv.core.sql import agg_expr, ident, order_by_agg, order_by_row
 from dv.render.common import fmt_date
 
 
@@ -298,6 +298,30 @@ def cross_totals(ds: DataSource, row_col: str, col_col: str, value_col: str | No
             totals[cell[i]] = totals.get(cell[i], 0) + cell[2]
         sides.append(sorted(totals) if is_date else sorted(totals, key=lambda k: (-totals[k], k)))
     return cells, *sides
+
+
+def group_totals(ds: DataSource, column: str, sum_col: str | None = None,
+                 avg_col: str | None = None, limit: int = 20) -> list[tuple]:
+    """(value, total) for the largest groups of a column: its rows, or a sum or average of them.
+
+    As pairs, not rows keyed by name: the column may itself be called count or total.
+    """
+    agg, value, _ = agg_expr(sum_col, avg_col, alias="_dv_value")
+    return get_connection(ds).execute(
+        f"SELECT {ident(column)}, {agg} FROM {ident(ds.table_name)} GROUP BY {ident(column)} "
+        f"{order_by_agg(value, column)} LIMIT {int(limit)}").fetchall()
+
+
+def first_category(ds: DataSource, schema: SchemaInfo, most: int, limit: int,
+                   fewest: int = 0) -> tuple[str, list[tuple]] | None:
+    """The first text column with few enough values to chart, and the rows of each value.
+
+    The one chart a report draws without being told which column. None if no column will do.
+    """
+    for col in schema.columns:
+        if col.inferred_type == "text" and fewest <= col.unique <= most:
+            return col.name, group_totals(ds, col.name, limit=limit)
+    return None
 
 
 def daily_totals(

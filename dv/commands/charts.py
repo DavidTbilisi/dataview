@@ -16,12 +16,13 @@ from dv.core.errors import DvError
 from dv.core.flow import linked_flow, parts, staged_flow
 from dv.core.graph import load_graph
 from dv.core.query import get_connection, require_columns, require_numeric, run_query
-from dv.core.sql import ident, order_by_agg, order_by_row
+from dv.core.sql import ident, order_by_row
 from dv.core.stats import (
     box_stats,
     cross_counts,
     cross_totals,
     daily_totals,
+    group_totals,
     numeric_bins,
     scatter_grid,
     spark_series,
@@ -64,23 +65,9 @@ def bar(
     limit = limit_or_default(limit, 20)
     width = chart_width(width)
     column, sum_col, avg_col = require_columns(ds, column, sum_col, avg_col)
-    if sum_col:
-        sql     = (f'SELECT {ident(column)}, sum({ident(sum_col)}) as val FROM data '
-                   f'GROUP BY {ident(column)} {order_by_agg("val", column)} LIMIT {limit}')
-        agg_col = "val"
-        title   = f"{sum_col} by {column}"
-    elif avg_col:
-        sql     = (f'SELECT {ident(column)}, avg({ident(avg_col)}) as val FROM data '
-                   f'GROUP BY {ident(column)} {order_by_agg("val", column)} LIMIT {limit}')
-        agg_col = "val"
-        title   = f"avg {avg_col} by {column}"
-    else:
-        sql     = (f'SELECT {ident(column)}, count(*) as count FROM data '
-                   f'GROUP BY {ident(column)} {order_by_agg("count", column)} LIMIT {limit}')
-        agg_col = "count"
-        title   = column
-    result = run_query(ds, sql)
-    render_bar([(r[column], r[agg_col]) for r in result.rows], title=title, width=width)
+    title = (f"{sum_col} by {column}" if sum_col else
+             f"avg {avg_col} by {column}" if avg_col else column)
+    render_bar(group_totals(ds, column, sum_col, avg_col, limit), title=title, width=width)
 
 
 @app.command()
@@ -142,18 +129,9 @@ def composition(
     limit = limit_or_default(limit, 20)
     width = chart_width(width)
     column, sum_col = require_columns(ds, column, sum_col)
-    if sum_col:
-        sql   = (f'SELECT {ident(column)}, sum({ident(sum_col)}) as val FROM data '
-                 f'GROUP BY {ident(column)} {order_by_agg("val", column)} LIMIT {limit}')
-        title = f"{sum_col} composition by {column}"
-    else:
-        sql   = (f'SELECT {ident(column)}, count(*) as val FROM data '
-                 f'GROUP BY {ident(column)} {order_by_agg("val", column)} LIMIT {limit}')
-        title = f"composition by {column}"
-    result = run_query(ds, sql)
     render_composition(
-        [(r[column], float(r["val"] or 0)) for r in result.rows],
-        title=title,
+        [(k, float(v or 0)) for k, v in group_totals(ds, column, sum_col, limit=limit)],
+        title=f"{sum_col} composition by {column}" if sum_col else f"composition by {column}",
         width=width,
     )
 

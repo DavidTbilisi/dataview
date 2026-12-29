@@ -13,11 +13,10 @@ from dv.app import (
 from dv.core.query import require_columns, run_query
 from dv.core.schema import get_schema
 from dv.core.sql import agg_expr, ident, order_by_agg
+from dv.core.stats import group_totals
 from dv.render.charts import render_bar
+from dv.render.common import MONTH_ABBR
 from dv.render.table import render_pivot, render_table, render_top
-
-_MONTH_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
-               "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 
 def _month_labels(year_months: list[str]) -> dict[str, str]:
@@ -31,7 +30,7 @@ def _month_labels(year_months: list[str]) -> dict[str, str]:
     labels = {}
     for key in year_months:
         year, month = str(key).split("-")
-        name = _MONTH_ABBR[int(month) - 1]
+        name = MONTH_ABBR[int(month) - 1]
         labels[key] = f"{name} {year}" if multi else name
     return labels
 
@@ -59,7 +58,8 @@ def group_by(
     render_table(result, title=f"group-by {column}")
 
     if bar and result.rows:
-        render_bar([(row[column], row[agg_col]) for row in result.rows], title=column)
+        group, value = result.columns       # by place: the column may be called count too
+        render_bar([(row[group], row[value]) for row in result.rows], title=column)
 
 
 @app.command()
@@ -144,7 +144,4 @@ def top(
     ds = _ds()
     limit = limit_or_default(limit, 10)
     column, by = require_columns(ds, column, by)
-    sql = (f'SELECT {ident(column)}, sum({ident(by)}) as total FROM data '
-           f'GROUP BY {ident(column)} {order_by_agg("total", column)} LIMIT {limit}')
-    result = run_query(ds, sql)
-    render_top(result.rows, column_name=column, value_name=by)
+    render_top(group_totals(ds, column, by, limit=limit), column_name=column, value_name=by)
