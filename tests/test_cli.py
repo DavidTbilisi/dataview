@@ -805,3 +805,11 @@ def test_a_number_out_of_range_is_a_usage_error(path, argv):
     result = runner.invoke(app, [path, *argv])
     assert result.exit_code == 2, repr(result.exception)
     assert "Invalid value" in result.output
+
+
+def test_forecast_carries_on_from_the_last_month_in_the_file():
+    """Not from today's: examples/money.csv ends in June 2026 whenever this is run."""
+    result = runner.invoke(app, [MONEY, "forecast", "--forward", "8"])
+    months = re.findall(r"^\s*(\d{4}-\d\d)\s", _Result(result).output, re.M)
+    assert months == ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12",
+                      "2027-01", "2027-02"], months
