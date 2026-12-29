@@ -3,26 +3,9 @@ from datetime import date
 
 from rich.text import Text
 
-from dv.render.common import heat, heat_legend, section
+from dv.render.common import MONTH_ABBR, WEEKDAY_NAMES, heat, heat_legend, section, to_date
 from dv.render.json_out import emit, json_mode
 from dv.render.theme import console
-
-_WEEKDAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-_MONTH_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
-               "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-
-
-def _to_date(d) -> date | None:
-    if d is None:
-        return None
-    if isinstance(d, date) and not hasattr(d, 'hour'):
-        return d
-    if hasattr(d, 'date'):
-        return d.date()
-    try:
-        return date.fromisoformat(str(d)[:10])
-    except (ValueError, TypeError):
-        return None
 
 
 def _share(v: float, low: float, med: float, high: float) -> float:
@@ -41,7 +24,7 @@ def render_calendar(
 
     date_vals: dict[date, float] = {}
     for day, value in totals:
-        d = _to_date(day)
+        d = to_date(day)
         if d is not None:
             date_vals[d] = date_vals.get(d, 0.0) + value
 
@@ -98,12 +81,12 @@ def render_calendar(
     # As many months side by side as fit; the rest go below.
     across = max(1, (console.width - len(prefix) + 4) // col_w)
     for i in range(0, len(months), across):
-        header = prefix + "".join(_MONTH_ABBR[m - 1].ljust(col_w)
+        header = prefix + "".join(MONTH_ABBR[m - 1].ljust(col_w)
                                   for _, m in months[i:i + across])
         console.print(Text(header.rstrip(), style="dim"))
         console.print()
         for wd, row_cells in enumerate(grid):
-            line = Text(_WEEKDAY_NAMES[wd] + sep)
+            line = Text(WEEKDAY_NAMES[wd] + sep)
             for cell in row_cells[i:i + across]:
                 line.append_text(cell)
                 line.append(" " * (col_w - len(cell)))

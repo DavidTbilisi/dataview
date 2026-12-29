@@ -882,3 +882,24 @@ def test_report_scans_for_the_schema_once(monkeypatch):
     monkeypatch.setattr(dv.core.stats, "get_schema", lambda ds: calls.append(ds) or real(ds))
     run([EXPENSES, "report"])
     assert not calls
+
+
+# ── Columns named like the answer ─────────────────────────────────────────────
+
+@pytest.mark.parametrize("argv,shows", [
+    (["top", "total", "--by", "amount"],          r"1\s+rent\s+35\.00\s+53\.8%"),
+    (["bar", "count"],                            r"^\s*a\s+#+\s+2\s*$"),
+    (["bar", "total", "--sum", "amount"],         r"rent\s+#+\s+35\b"),
+    (["composition", "total", "--sum", "amount"], r"rent\s+53\.8%"),
+    (["group-by", "count", "--bar"],              r"^\s*a\s+#+\s+2\s*$"),
+    (["expenses-by", "total"],                    r"rent\s+#+\s+35\.00\s+53\.8%"),
+    (["money-report", "--category-col", "total"], r"rent\s+#+\s+35\.00"),
+    (["drill", "food", "--category-col", "total", "--subcat", "count"], r"a\s+#+\s+30\.00"),
+], ids=lambda v: v[0] if isinstance(v, list) else "")
+def test_a_column_named_like_the_total_is_still_the_column(tmp_path, argv, shows):
+    """Read back by name, the group and its sum were one value: numbers for labels, or a crash."""
+    src = tmp_path / "named.csv"
+    src.write_text("total,count,amount,type,date\nfood,a,10,expense,2026-01-01\n"
+                   "food,a,20,expense,2026-01-02\nrent,b,35,expense,2026-01-03\n")
+    text = run(["--ascii", str(src), *argv]).output
+    assert re.search(shows, text, re.M), text

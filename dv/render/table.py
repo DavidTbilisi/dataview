@@ -123,31 +123,30 @@ def render_table(
 
 
 def render_top(
-    rows: list[dict],
+    items: list[tuple],
     column_name: str,
     value_name: str,
     title: str = "",
 ) -> None:
+    """Rank (value of the column, its total) pairs, largest first, each with its share."""
+    items = [(k, float(v or 0)) for k, v in items]
+    total_sum = sum(v for _, v in items)
+
     if json_mode():
-        total = sum(float(r["total"]) for r in rows if r.get("total") is not None)
         emit("rows", [
             {
                 "rank": i + 1,
-                column_name: r[column_name],
-                value_name: float(r["total"] or 0),
-                "share": (float(r["total"] or 0) / total * 100) if total else 0.0,
+                column_name: k,
+                value_name: v,
+                "share": (v / total_sum * 100) if total_sum else 0.0,
             }
-            for i, r in enumerate(rows)
+            for i, (k, v) in enumerate(items)
         ])
         return
 
-    if not rows:
+    if not items:
         console.print("[dim]No data[/dim]")
         return
-
-    total_sum = sum(
-        float(r["total"]) for r in rows if r.get("total") is not None
-    )
 
     _title = title or f"TOP {column_name.upper()} BY {value_name.upper()}"
     section(_title)
@@ -158,12 +157,11 @@ def render_top(
     table.add_column(value_name,  justify="right")
     table.add_column("share",     justify="right", style="dim")
 
-    for i, row in enumerate(rows):
-        val = float(row["total"]) if row.get("total") is not None else 0.0
+    for i, (k, val) in enumerate(items):
         share = val / total_sum * 100 if total_sum else 0
         table.add_row(
             str(i + 1),
-            str(row[column_name]),
+            str(k),
             f"{val:,.2f}",
             f"{share:.1f}%",
         )

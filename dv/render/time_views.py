@@ -3,26 +3,19 @@ from datetime import date, datetime, timedelta
 
 from rich.text import Text
 
-from dv.render.common import heat, heat_legend, kv_pairs, section, simple_table, subsection
+from dv.render.common import (
+    MONTH_ABBR,
+    WEEKDAY_NAMES,
+    heat,
+    heat_legend,
+    kv_pairs,
+    section,
+    simple_table,
+    subsection,
+    to_date,
+)
 from dv.render.json_out import emit, json_mode
 from dv.render.theme import charset, console
-
-_WEEKDAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-_MONTH_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
-               "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
-
-
-def _to_date(d) -> date | None:
-    if d is None:
-        return None
-    if isinstance(d, date) and not hasattr(d, 'hour'):
-        return d
-    if hasattr(d, 'date'):
-        return d.date()
-    try:
-        return date.fromisoformat(str(d)[:10])
-    except (ValueError, TypeError):
-        return None
 
 
 def _by_date(days: list[tuple[str, float]]) -> dict[date, float]:
@@ -68,11 +61,11 @@ def render_time_summary(days: list[tuple[str, float]]) -> None:
         wd_counts[d.weekday()] += int(n)
     multi_year = min_d.year != max_d.year
     subsection("by month")
-    render_bar([(_MONTH_ABBR[m - 1] + (f" {y}" if multi_year else ""), n)
+    render_bar([(MONTH_ABBR[m - 1] + (f" {y}" if multi_year else ""), n)
                 for (y, m), n in sorted(month_counts.items())], width=40)
 
     # By weekday
-    wd_items = [(_WEEKDAY_NAMES[i], wd_counts[i]) for i in range(7)]
+    wd_items = [(WEEKDAY_NAMES[i], wd_counts[i]) for i in range(7)]
     if any(c > 0 for _, c in wd_items):
         subsection("by weekday")
         render_bar(wd_items, width=40)
@@ -233,7 +226,7 @@ def render_weekmap(
     section(title)
 
     hdr = Text("  " + " " * 11)
-    for dn in _WEEKDAY_NAMES:
+    for dn in WEEKDAY_NAMES:
         hdr.append(f" {dn}", style="bold dim")     # as wide as a cell below
     console.print(hdr)
     console.print()
@@ -241,7 +234,7 @@ def render_weekmap(
     cur = week_start
     while cur <= max_d:
         iso = cur.isocalendar()
-        label = f"W{iso[1]:02d} {_MONTH_ABBR[cur.month - 1]}"
+        label = f"W{iso[1]:02d} {MONTH_ABBR[cur.month - 1]}"
         line = Text(f"  {label:<11}")
         for d_off in range(7):
             day = cur + timedelta(days=d_off)
@@ -269,7 +262,6 @@ def render_rolling(
         console.print("[dim]No data[/dim]")
         return
 
-    [it[0] for it in items]
     values = [it[1] for it in items]
     n = len(values)
 
@@ -481,7 +473,7 @@ def render_countdown(
 
     parsed = []
     for r in rows:
-        d = _to_date(r.get(date_col))
+        d = to_date(r.get(date_col))
         label = str(r.get(label_col, ""))
         if d is None:
             continue
@@ -540,7 +532,7 @@ def _parse_dt_hr(val) -> "tuple[date, float] | None":
             return date.today(), int(parts[0]) + int(parts[1]) / 60
         except (ValueError, IndexError):
             pass
-    d = _to_date(val)
+    d = to_date(val)
     if d:
         return d, 0.0
     return None

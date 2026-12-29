@@ -28,7 +28,7 @@ from dv.core.errors import DvError
 from dv.core.query import require_columns, run_query
 from dv.core.schema import get_schema
 from dv.core.sql import ident, lit, order_by_agg, order_by_row, period_expr
-from dv.render.common import fmt_date
+from dv.render.common import MONTH_ABBR, fmt_date
 from dv.render.money import (
     render_budget,
     render_burn_rate,
@@ -45,9 +45,6 @@ from dv.render.money import (
 )
 from dv.render.table import render_table
 from dv.render.theme import console, warn
-
-MONTH_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
-              "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
 # ── Shared options ────────────────────────────────────────────────────────────
 # The same five column names are asked for by most of the commands below.
@@ -182,11 +179,12 @@ class Money:
         column = self.name(column)
         cap = f" LIMIT {int(limit)}" if limit is not None else ""
         rows = self.query(
-            f"SELECT {ident(column)}, sum({ident(self.amount)}) AS total "
+            f"SELECT {ident(column)}, sum({ident(self.amount)}) AS _dv_total "
             f"FROM data {self.expense_where} GROUP BY {ident(column)} "
-            f"{order_by_agg('total', column)}{cap}"
+            f"{order_by_agg('_dv_total', column)}{cap}"
         )
-        return [(str(r[column]), float(r["total"] or 0)) for r in rows]
+        # _dv_total, as below: the column grouped by may itself be called total.
+        return [(str(r[column]), float(r["_dv_total"] or 0)) for r in rows]
 
     def by_period(self, by: str, newest_first: bool = False,
                   limit: int | None = None) -> list[dict]:
@@ -458,16 +456,16 @@ def money_report(
         income = 0.0
         expense = total(f"{ident(amount_col)} IS NOT NULL{and_month}")
 
-    cats = m.query(f"SELECT {ident(category_col)}, sum({ident(amount_col)}) AS total "
+    cats = m.query(f"SELECT {ident(category_col)}, sum({ident(amount_col)}) AS _dv_total "
                    f"FROM data{expense_filter} GROUP BY {ident(category_col)} "
-                   f"{order_by_agg('total', category_col)} LIMIT 15")
+                   f"{order_by_agg('_dv_total', category_col)} LIMIT 15")
     largest_rows = m.query(f"SELECT {ident(date_col)}, {ident(category_col)}, "
                            f"{ident(amount_col)} FROM data{expense_filter} "
                            f"{order_by_row(amount_col)} LIMIT 5")
 
     render_money_report(
         income, expense,
-        [(str(r[category_col]), float(r["total"] or 0)) for r in cats],
+        [(str(r[category_col]), float(r["_dv_total"] or 0)) for r in cats],
         m.date_range(in_month if month else "true"), largest_rows,
         _load_budget(budget_file) if budget_file else None,
         month_label=month,
@@ -506,9 +504,9 @@ def drill(
     has_subcat = m.has(subcat_col)
     subcat_col = m.name(subcat_col)
     if has_subcat:
-        subcats = [(str(r[subcat_col]), float(r["t"] or 0)) for r in m.query(
-            f"SELECT {ident(subcat_col)}, SUM({ident(amount_col)}) AS t FROM data {where} "
-            f"GROUP BY {ident(subcat_col)} {order_by_agg('t', subcat_col)}")]
+        subcats = [(str(r[subcat_col]), float(r["_dv_total"] or 0)) for r in m.query(
+            f"SELECT {ident(subcat_col)}, SUM({ident(amount_col)}) AS _dv_total FROM data {where} "
+            f"GROUP BY {ident(subcat_col)} {order_by_agg('_dv_total', subcat_col)}")]
 
     detail = subcat_col if has_subcat else category_col
     largest_rows = m.query(f"SELECT {ident(date_col)}, {ident(detail)}, {ident(amount_col)} "

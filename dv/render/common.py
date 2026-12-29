@@ -22,7 +22,13 @@ from dv.render.theme import (
     table_box,
 )
 
-# ── Parsing ───────────────────────────────────────────────────────────────────
+# ── Dates ─────────────────────────────────────────────────────────────────────
+
+# Written out: the ones in the `calendar` module follow the locale.
+MONTH_ABBR    = ["Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                 "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+WEEKDAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+
 
 def to_date(value) -> date | None:
     """Coerce a cell value to a date, or None if it isn't one."""
