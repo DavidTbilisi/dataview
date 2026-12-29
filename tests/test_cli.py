@@ -660,3 +660,29 @@ def test_full_colour_fits_the_terminal(name, path, args, tmp_path, monkeypatch):
     plain = re.sub(r"\x1b\[[\d;]*m", "", out)
     assert name.startswith("export") or "\x1b[" in out
     assert max(map(cell_len, plain.splitlines())) <= 80
+
+
+# ── Blank amounts ─────────────────────────────────────────────────────────────
+
+_BLANK = "at,category,amount\n2026-01-01 09:00:00,food,10\n2026-02-01 10:00:00,misc,\n"
+_BLANK_TYPED = ("date,category,subcategory,amount,type\n2026-01-01,food,lunch,10,expense\n"
+                "2026-01-02,food,tea,,expense\n2026-01-03,misc,,,expense\n")
+
+
+@pytest.mark.parametrize("text,argv", [
+    (_BLANK, ["bar", "category", "--sum", "amount"]),
+    (_BLANK, ["bar", "category", "--avg", "amount"]),
+    (_BLANK, ["group-by", "category", "--sum", "amount", "--bar"]),
+    (_BLANK, ["composition", "category", "--sum", "amount"]),
+    (_BLANK, ["rolling", "--date", "at", "--value", "amount"]),
+    (_BLANK, ["cumulative", "--date", "at", "--value", "amount"]),
+    (_BLANK, ["by-hour", "--date", "at", "--sum", "amount"]),
+    (_BLANK_TYPED, ["expenses-by", "category"]),
+    (_BLANK_TYPED, ["money-report"]),
+    (_BLANK_TYPED, ["drill", "food"]),
+], ids=lambda v: " ".join(v) if isinstance(v, list) else "")
+def test_a_group_with_only_blank_amounts_sums_to_nothing(tmp_path, text, argv):
+    """sum() over no values is NULL, which is no number to draw or to add up."""
+    src = tmp_path / "blank.csv"
+    src.write_text(text)
+    assert run([str(src), *argv]).output.strip()

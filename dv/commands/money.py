@@ -186,7 +186,7 @@ class Money:
             f"FROM data {self.expense_where} GROUP BY {ident(column)} "
             f"{order_by_agg('total', column)}{cap}"
         )
-        return [(str(r[column]), float(r["total"])) for r in rows]
+        return [(str(r[column]), float(r["total"] or 0)) for r in rows]
 
     def by_period(self, by: str, newest_first: bool = False,
                   limit: int | None = None) -> list[dict]:
@@ -465,7 +465,7 @@ def money_report(
 
     render_money_report(
         income, expense,
-        [(str(r[category_col]), float(r["total"])) for r in cats],
+        [(str(r[category_col]), float(r["total"] or 0)) for r in cats],
         m.date_range(in_month if month else "true"), largest_rows,
         _load_budget(budget_file) if budget_file else None,
         month_label=month,
@@ -504,7 +504,7 @@ def drill(
     has_subcat = m.has(subcat_col)
     subcat_col = m.name(subcat_col)
     if has_subcat:
-        subcats = [(str(r[subcat_col]), float(r["t"])) for r in m.query(
+        subcats = [(str(r[subcat_col]), float(r["t"] or 0)) for r in m.query(
             f"SELECT {ident(subcat_col)}, SUM({ident(amount_col)}) AS t FROM data {where} "
             f"GROUP BY {ident(subcat_col)} {order_by_agg('t', subcat_col)}")]
 
