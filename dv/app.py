@@ -99,7 +99,11 @@ def limit_or_default(limit: int | None, fallback: int = 50) -> int:
 
 
 def chart_width(width: int | None) -> int | None:
-    """Resolve a --width against the configured charts.width."""
+    """Resolve a --width against the configured charts.width.
+
+    None if neither is set, for the command to fill in: a --width that
+    defaults to a number never reaches the setting.
+    """
     return width if width is not None else _config.charts.width
 
 
