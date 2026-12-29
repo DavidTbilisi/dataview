@@ -22,6 +22,7 @@ dv/core/         format detection, loading into DuckDB, schema, stats, config, S
 dv/render/       one renderer per view, plus theme.py, common.py and json_out.py
 dv/tui/          the interactive screen, drawn by hand on render/screen.py (no Textual)
 tests/           test_cli.py runs every command on the files in examples/
+                 test_messy.py runs them again on untidy copies: blank cells, one row, none
 scripts/gen_screenshots.py    writes docs/screenshots/ and docs/gallery.md
 ```
 
