@@ -10,6 +10,51 @@ from dv.core.errors import DvError
 _BUCKETS = ("day", "week", "month", "year", "hour", "weekday")
 
 
+# What dv calls each of DuckDB's types: the word `schema` prints, and what decides
+# whether a column can be summed or charted.
+_KINDS = {
+    "INTEGER": "integer",
+    "BIGINT": "integer",
+    "HUGEINT": "integer",
+    "SMALLINT": "integer",
+    "TINYINT": "integer",
+    "UBIGINT": "integer",
+    "UHUGEINT": "integer",
+    "UINTEGER": "integer",
+    "USMALLINT": "integer",
+    "UTINYINT": "integer",
+    "FLOAT": "float",
+    "DOUBLE": "float",
+    "DECIMAL": "float",
+    "NUMERIC": "float",
+    "REAL": "float",
+    "DOUBLE PRECISION": "float",
+    "VARCHAR": "text",
+    "TEXT": "text",
+    "BLOB": "binary",
+    "UUID": "text",
+    "JSON": "text",
+    "ENUM": "text",
+    "DATE": "date",
+    "TIMESTAMP": "datetime",
+    "TIMESTAMP WITH TIME ZONE": "datetime",
+    "TIMESTAMPTZ": "datetime",
+    "TIMESTAMP_S": "datetime",
+    "TIMESTAMP_MS": "datetime",
+    "TIMESTAMP_NS": "datetime",
+    "TIME": "time",
+    "INTERVAL": "interval",
+    "BOOLEAN": "boolean",
+    "BOOL": "boolean",
+}
+
+
+def kind_of(duck_type: str) -> str:
+    """integer, float, text, date and so on - or unknown, as for a list or a struct."""
+    base = duck_type.upper().split("(")[0].strip()
+    return _KINDS.get(base, "unknown")
+
+
 def ident(name: str) -> str:
     """Quote an identifier for safe interpolation into SQL."""
     return '"' + str(name).replace('"', '""') + '"'
