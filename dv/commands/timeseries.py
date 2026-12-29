@@ -140,14 +140,7 @@ def compare_periods(
     """Show period-over-period comparison with % change."""
     ds = _ds()
     date_col, value_col = require_columns(ds, date_col, value_col)
-    if period == "month":
-        p_expr = f"strftime(\"{date_col}\"::DATE, '%Y-%m')"
-    elif period == "year":
-        p_expr = f"CAST(EXTRACT(year FROM \"{date_col}\") AS INTEGER)"
-    elif period == "week":
-        p_expr = f"strftime(\"{date_col}\"::DATE, '%Y-W%W')"
-    else:
-        p_expr = f"\"{date_col}\"::DATE"
+    p_expr = period_expr(date_col, period)
 
     sql = f"""
         SELECT {p_expr} AS period, sum("{value_col}") AS total
