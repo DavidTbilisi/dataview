@@ -36,7 +36,9 @@ def render_bar(
     if sort:
         rows = sorted(rows, key=lambda r: r[1], reverse=True)
 
-    max_val = max(v for _, v in rows) or 1
+    # A bar is as long as its value is large, whichever side of zero it is on: the
+    # minus sign is in the number beside it.
+    max_val = max(abs(v) for _, v in rows) or 1
     label_width = max(len(str(k)) for k, _ in rows)
     val_strs = [f"{v:,.2f}" if isinstance(v, float) else str(v) for _, v in rows]
     val_width = max(len(s) for s in val_strs)
@@ -52,7 +54,7 @@ def render_bar(
         line = Text("  ")
         line.append(str(label).ljust(label_width), style="default")
         line.append("  ")
-        drawn = _bar_text(float(value), float(max_val), bar_width)
+        drawn = _bar_text(abs(float(value)), float(max_val), bar_width)
         line.append_text(drawn)
         line.append(" " * (bar_width - len(drawn) + 2))
         line.append(val_str.rjust(val_width), style="dim")

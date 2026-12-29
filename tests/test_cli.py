@@ -745,3 +745,12 @@ def test_a_quote_in_a_column_name_is_just_part_of_the_name(tmp_path, argv):
     src.write_text('"size ""L""","the ""day""",amount\na,2026-01-01,1\nb,2026-01-02,2\n'
                    'a,2026-01-03,3\n')
     assert run([str(src), *argv]).output.strip()
+
+
+def test_negative_totals_still_get_bars(tmp_path):
+    """A bank export writes spending below zero, and a chart of it was all labels."""
+    src = tmp_path / "neg.csv"
+    src.write_text("category,amount\nfood,-40\nrent,-900\nrefund,90\n")
+    text = run(["--ascii", str(src), "bar", "category", "--sum", "amount"]).output
+    bars = {line.split()[0]: line.count("#") for line in text.splitlines() if "  " in line.strip()}
+    assert bars["rent"] > bars["refund"] > bars["food"] > 0, text
