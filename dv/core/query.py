@@ -4,7 +4,7 @@ import duckdb
 
 from dv.core.datasource import DataSource, ResultView
 from dv.core.errors import DvError
-from dv.core.sql import ident, lit, quote_path
+from dv.core.sql import ident, lit, order_by_row, quote_path
 from dv.render.theme import warn
 
 # Names tried for the column naming each row's source file, in order. The
@@ -379,7 +379,6 @@ def run_table_query(
     if where:
         sql += f" WHERE {where}"
     if sort:
-        direction = "DESC" if desc else "ASC"
-        sql += f" ORDER BY {ident(sort)} {direction}"
+        sql += " " + order_by_row(sort, desc)
     sql += f" LIMIT {int(limit)}"
     return run_query(ds, sql)

@@ -36,3 +36,11 @@ def test_run_table_query_sort(ds):
     result = run_table_query(ds, sort="value", desc=True)
     values = [r["value"] for r in result.rows]
     assert values == sorted(values, reverse=True)
+
+
+def test_run_table_query_sort_keeps_ties_in_file_order(tmp_path):
+    """Nothing else decides which of the tied rows a --limit keeps, so two runs could differ."""
+    f = tmp_path / "ties.csv"
+    f.write_text("name,value\n" + "".join(f"n{i},{i % 2}\n" for i in range(40)))
+    result = run_table_query(make_datasource(f), sort="value", limit=5)
+    assert [r["name"] for r in result.rows] == ["n0", "n2", "n4", "n6", "n8"]

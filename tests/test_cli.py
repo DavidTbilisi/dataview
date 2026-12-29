@@ -362,6 +362,8 @@ def test_peek_commands_use_a_view(argv):
     [EXPENSES, "schema"],
     [EXPENSES, "bar", "category"],
     [EXPENSES, "query", "SELECT * FROM data", "--all"],
+    # A sort reads every row anyway, and needs the table's row order to settle ties.
+    [EXPENSES, "table", "--limit", "5", "--sort", "category"],
 ])
 def test_scanning_commands_materialize(argv):
     """Anything that queries the source repeatedly still parses it once."""

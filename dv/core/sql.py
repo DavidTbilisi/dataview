@@ -73,7 +73,7 @@ def order_by_row(sort_col: str, desc: bool = True) -> str:
 
     `rowid` is the table's physical order, so tied rows come back in file
     order. Only valid against the materialized table - the streamed commands
-    (head, table, query) read a view, which has no rowid.
+    (head, an unsorted table, query) read a view, which has no rowid.
     """
     return f"ORDER BY {ident(sort_col)} {'DESC' if desc else 'ASC'}, rowid"
 

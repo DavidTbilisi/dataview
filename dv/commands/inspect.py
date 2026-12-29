@@ -63,7 +63,9 @@ def table(
     truncate: int | None = typer.Option(40, "--truncate", help="Truncate long text at N chars"),
 ):
     """Show data as a table with optional filters."""
-    ds = _ds(stream=True)
+    # A sort reads every row whatever the limit, and needs the table's row
+    # order to settle ties, so only an unsorted read is streamed.
+    ds = _ds(stream=not sort)
     limit = limit_or_default(limit, 50)
     cols = columns.split(",") if columns else None
     render_table(
