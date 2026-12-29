@@ -112,8 +112,13 @@ def _read_grouped_numbers(conn: duckdb.DuckDBPyConnection, select: str, mark: st
     return "SELECT * FROM _read"
 
 
-def get_connection(ds: DataSource) -> duckdb.DuckDBPyConnection:
+def get_connection(ds: DataSource, beside: DataSource | None = None,
+                   ) -> duckdb.DuckDBPyConnection:
     """Return the cached connection for this source, creating it on first use.
+
+    `beside` loads it into another source's connection instead of one of its
+    own, under its own `table_name`, so that the two can be joined: see
+    dv/core/diff.py.
 
     The source is materialized into a real table rather than a view, so the
     input file is parsed once per process instead of once per query - which is
@@ -127,10 +132,10 @@ def get_connection(ds: DataSource) -> duckdb.DuckDBPyConnection:
     if ds.connection is not None:
         return ds.connection
 
-    conn = duckdb.connect()
+    conn = get_connection(beside) if beside is not None else duckdb.connect()
 
     if ds.format in ("sqlite", "duckdb"):
-        _attach_database(conn, ds)
+        _attach_database(conn, ds, alone=beside is None)
     else:
         select = (_multi_file_select(conn, ds) if ds.multi
                   else f"SELECT * FROM {_get_read_expr(ds)}")
@@ -170,15 +175,20 @@ def _load(conn: duckdb.DuckDBPyConnection, ds: DataSource, select: str) -> None:
         ) from e
 
 
-def _attach_database(conn: duckdb.DuckDBPyConnection, ds: DataSource) -> None:
+def _attach_database(conn: duckdb.DuckDBPyConnection, ds: DataSource, alone: bool = True) -> None:
     """Attach a SQLite/DuckDB file and expose its tables on the connection.
 
     Every table is registered as a view under its own name, so `query` can join
     across them. One of them also becomes `data` for the single-table commands:
     the one named by --table, or the only table if the file has just one.
+
+    A database loaded beside another (`alone=False`) is attached under a name
+    of its own and brings only its one table: `src` and the views are the
+    first's, and its tables may well be called the same.
     """
+    src = "src" if alone else f"src{ds.table_name}"
     # paths[0], not path: a glob matching one database expands to the real file.
-    conn.execute(f"ATTACH {quote_path(ds.paths[0])} AS src (READ_ONLY)")
+    conn.execute(f"ATTACH {quote_path(ds.paths[0])} AS {ident(src)} (READ_ONLY)")
     # An attached database is a *catalog* named 'src'; its tables live in the
     # 'main' schema inside it. Filtering on table_schema found nothing, which
     # made every SQLite and DuckDB file look empty.
@@ -186,14 +196,14 @@ def _attach_database(conn: duckdb.DuckDBPyConnection, ds: DataSource) -> None:
         r[0]
         for r in conn.execute(
             "SELECT table_name FROM information_schema.tables "
-            "WHERE table_catalog = 'src' ORDER BY table_name"
+            "WHERE table_catalog = ? ORDER BY table_name", [src]
         ).fetchall()
     ]
     if not names:
         raise DvError(f"No tables found in {ds.path.name}")
 
     for name in names:
-        if name != ds.table_name:
+        if alone and name != ds.table_name:
             conn.execute(f"CREATE VIEW {ident(name)} AS SELECT * FROM src.{ident(name)}")
 
     chosen = ds.source_table
@@ -212,7 +222,7 @@ def _attach_database(conn: duckdb.DuckDBPyConnection, ds: DataSource) -> None:
                   else f"Available: {', '.join(names)}"),
         )
 
-    _load(conn, ds, f"SELECT * FROM src.{ident(chosen)}")
+    _load(conn, ds, f"SELECT * FROM {ident(src)}.{ident(chosen)}")
 
 
 _DELIMITERS = (",", "\t", ";", "|")

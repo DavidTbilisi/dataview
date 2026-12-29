@@ -574,6 +574,57 @@ def test_diff_matches_columns_across_case(tmp_path):
     assert re.search(r"Changed:\s+1", text), text
 
 
+def _diff(tmp_path, first: str, second: str, *more: str):
+    (tmp_path / "a.csv").write_text(first)
+    (tmp_path / "b.csv").write_text(second)
+    return run([*more, str(tmp_path / "a.csv"), "diff", str(tmp_path / "b.csv"), "--key", "id"])
+
+
+def test_diff_reads_5_and_5_point_0_as_one_number(tmp_path):
+    """One 6.5 makes the second file's column decimals, and every row of it differ as text."""
+    text = _diff(tmp_path, "id,qty\n1,5\n2,6\n", "id,qty\n1,5\n2,6.5\n").output
+    assert re.search(r"Changed:\s+1\b", text), text
+    assert "6.5" in text
+
+
+def test_diff_still_tells_text_apart(tmp_path):
+    text = _diff(tmp_path, "id,code\n1,a5\n2,b7\n", "id,code\n1,a5.0\n2,b7\n").output
+    assert re.search(r"Changed:\s+1\b", text), text
+
+
+def test_diff_says_when_the_key_repeats(tmp_path):
+    """Rows are matched one to one, so of two with a key only the last is compared."""
+    result = _diff(tmp_path, "id,qty\n1,10\n1,20\n", "id,qty\n1,99\n1,20\n2,5\n2,6\n")
+    assert re.search(r"Changed:\s+0\b", result.output), result.output
+    said = ANSI_RE.sub("", result.stderr)
+    assert "a.csv has 1 rows whose id a later row has too" in said
+    assert "b.csv has 2 rows" in said
+
+
+def test_diff_names_a_column_only_one_file_has(tmp_path):
+    """Once, rather than not at all for a new one and on every row for one that went."""
+    text = _diff(tmp_path, "id,qty,old\n1,5,x\n2,6,y\n", "id,qty,extra\n1,5,p\n2,6,q\n").output
+    assert re.search(r"New columns:\s+extra", text), text
+    assert re.search(r"Gone columns:\s+old", text), text
+    assert re.search(r"Changed:\s+0\b", text), text
+
+
+def test_diff_filters_both_files(tmp_path):
+    text = _diff(tmp_path, "id,qty\n1,5\n2,6\n", "id,qty\n1,7\n2,8\n3,9\n",
+                 "--where", "id > 1").output
+    assert re.search(r"Added:\s+1\b", text) and re.search(r"Changed:\s+1\b", text), text
+
+
+def test_diff_of_two_databases(tmp_path):
+    """Both have a table of the same name, and only one of them can be `src`."""
+    for name, qty in (("a.db", 6), ("b.db", 7)):
+        with sqlite3.connect(tmp_path / name) as conn:
+            conn.execute("CREATE TABLE items (id INTEGER, qty INTEGER)")
+            conn.executemany("INSERT INTO items VALUES (?, ?)", [(1, 5), (2, qty)])
+    text = run([str(tmp_path / "a.db"), "diff", str(tmp_path / "b.db"), "--key", "id"]).output
+    assert re.search(r"Changed:\s+1\b", text), text
+
+
 # ── Signed amounts ────────────────────────────────────────────────────────────
 
 _SIGNED = ("date,category,amount\n2026-01-01,salary,3000\n2026-01-02,food,-50\n"

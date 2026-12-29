@@ -16,8 +16,9 @@ from dv.app import (
     where as _where,
 )
 from dv.core.detect import make_datasource
+from dv.core.diff import OTHER, compare
 from dv.core.errors import DvError
-from dv.core.query import require_columns, run_query
+from dv.core.query import get_connection, require_columns, run_query
 from dv.core.schema import get_schema
 from dv.core.sql import agg_expr, ident, order_by_agg
 from dv.core.stats import get_summary
@@ -26,7 +27,7 @@ from dv.render.diff import render_diff
 from dv.render.export import export_html, export_markdown
 from dv.render.json_out import json_mode, no_json_form
 from dv.render.table import render_table
-from dv.render.theme import charset, console
+from dv.render.theme import charset, console, warn
 
 
 @app.command()
@@ -40,22 +41,17 @@ def diff(
         raise DvError(f"File not found: {other}")
     # The filter names the data dv is looking at, so it applies to both sides.
     ds_b = make_datasource(other, where=_where(), decimal=ds_a.decimal)
+    ds_b.table_name = OTHER
+    get_connection(ds_b, beside=ds_a)
     [key] = require_columns(ds_a, key)
     require_columns(ds_b, key)
 
-    result_a = run_query(ds_a, "SELECT * FROM data")
-    result_b = run_query(ds_b, "SELECT * FROM data")
-    cols = result_a.columns
-    # The two files may spell a column in different case; compare under A's.
-    spelling = {c.lower(): c for c in cols}
-    rows_b = [{spelling.get(c.lower(), c): v for c, v in r.items()} for r in result_b.rows]
-    render_diff(
-        result_a.rows,
-        rows_b,
-        key=key,
-        columns=cols,
-        title=f"DIFF: {ds_a.path.name} {charset().arrow} {other.name}",
-    )
+    found = compare(ds_a, ds_b, key)
+    for name, repeats in zip((ds_a.path.name, other.name), found.repeats, strict=True):
+        if repeats:
+            warn(f"{name} has {repeats:,} rows whose {key} a later row has too",
+                 hint="Only the last row of each is compared; a key should name one row.")
+    render_diff(found, title=f"DIFF: {ds_a.path.name} {charset().arrow} {other.name}")
 
 
 def _report_data(ds):
