@@ -4,7 +4,7 @@ import duckdb
 
 from dv.core.datasource import DataSource, ResultView
 from dv.core.errors import DvError
-from dv.core.sql import ident, lit, order_by_row, quote_path
+from dv.core.sql import ident, kind_of, lit, order_by_row, quote_path
 from dv.render.theme import warn
 
 # Names tried for the column naming each row's source file, in order. The
@@ -347,12 +347,12 @@ def require_numeric(ds: DataSource, *names: str | None) -> list[str | None]:
             [ds.table_name],
         ).fetchall()
     )
-    numeric = ("INT", "DEC", "DOUBLE", "FLOAT", "REAL", "NUMERIC", "HUGEINT")
     for name in resolved:
         if name is None:
             continue
-        t = str(types.get(name, "")).upper()
-        if not any(n in t for n in numeric):
+        t = str(types.get(name, ""))
+        # By kind, not by spelling: INTEGER[] and INTERVAL both have INT in them.
+        if kind_of(t) not in ("integer", "float"):
             raise DvError(
                 f"Column {name!r} is not numeric (type {t or 'unknown'})",
                 hint="This command needs a numeric column.",

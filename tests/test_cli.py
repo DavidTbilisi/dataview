@@ -754,3 +754,13 @@ def test_negative_totals_still_get_bars(tmp_path):
     text = run(["--ascii", str(src), "bar", "category", "--sum", "amount"]).output
     bars = {line.split()[0]: line.count("#") for line in text.splitlines() if "  " in line.strip()}
     assert bars["rent"] > bars["refund"] > bars["food"] > 0, text
+
+
+def test_a_list_of_numbers_is_not_a_numeric_column(tmp_path):
+    """Its type, BIGINT[], has INT in it, and float() of a list is a traceback."""
+    src = tmp_path / "l.ndjson"
+    src.write_text('{"tags":[1,2],"n":1}\n{"tags":[3],"n":2}\n')
+    result = runner.invoke(app, [str(src), "hist", "tags"])
+    assert isinstance(result.exception, DvError), repr(result.exception)
+    assert "not numeric" in result.exception.message
+    assert run([str(src), "hist", "n"]).output.strip()
