@@ -813,3 +813,13 @@ def test_forecast_carries_on_from_the_last_month_in_the_file():
     months = re.findall(r"^\s*(\d{4}-\d\d)\s", _Result(result).output, re.M)
     assert months == ["2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12",
                       "2027-01", "2027-02"], months
+
+
+def test_report_scans_for_the_schema_once(monkeypatch):
+    """It is the widest query there is: three aggregates for every column."""
+    import dv.core.stats
+    calls = []
+    real = dv.core.stats.get_schema
+    monkeypatch.setattr(dv.core.stats, "get_schema", lambda ds: calls.append(ds) or real(ds))
+    run([EXPENSES, "report"])
+    assert not calls

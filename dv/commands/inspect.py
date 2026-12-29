@@ -100,7 +100,7 @@ def report():
     """Show a full terminal report: summary, schema, top chart, histogram, missing."""
     ds          = _ds()
     schema_info = get_schema(ds)
-    stats       = get_summary(ds)
+    stats       = get_summary(ds, schema_info)      # or the schema is scanned for twice
 
     render_summary(stats)
     render_schema(schema_info)
