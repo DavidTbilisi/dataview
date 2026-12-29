@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from dv.core.datasource import DataSource
 from dv.core.query import get_connection
 from dv.core.schema import SchemaInfo, get_schema
-from dv.core.sql import ident
+from dv.core.sql import ident, order_by_row
 from dv.render.common import fmt_date
 
 
@@ -269,7 +269,7 @@ def spark_series(
     """
     conn = get_connection(ds)
     tbl, col = ident(ds.table_name), ident(column)
-    order = f"ORDER BY {ident(order_by)}" if order_by else ""
+    order = order_by_row(order_by, desc=False) if order_by else "ORDER BY rowid"
     rows = conn.execute(
         f"SELECT avg({col}) FROM ("
         f"  SELECT {col}, ntile({max(1, points)}) OVER ({order}) AS _tile"

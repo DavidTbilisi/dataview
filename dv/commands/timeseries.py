@@ -12,7 +12,7 @@ from dv.app import (
     ds as _ds,
 )
 from dv.core.query import require_columns, run_query
-from dv.core.sql import agg_expr, ident, lit, period_expr
+from dv.core.sql import agg_expr, ident, lit, order_by_row, period_expr
 from dv.render.charts import render_bar
 from dv.render.time_views import (
     render_before_after,
@@ -252,7 +252,7 @@ def countdown(
     """Show days until (or since) each deadline."""
     ds   = _ds()
     date_col, label_col = require_columns(ds, date_col, label_col)
-    sql  = f'SELECT * FROM data ORDER BY "{date_col}"'
+    sql  = f"SELECT * FROM data {order_by_row(date_col, desc=False)}"
     rows = run_query(ds, sql).rows
     render_countdown(rows, date_col=date_col, label_col=label_col)
 
@@ -268,6 +268,6 @@ def sessions(
     ds   = _ds()
     width = chart_width(width)
     start_col, end_col, label_col = require_columns(ds, start_col, end_col, label_col)
-    sql  = f'SELECT * FROM data ORDER BY "{start_col}"'
+    sql  = f"SELECT * FROM data {order_by_row(start_col, desc=False)}"
     rows = run_query(ds, sql).rows
     render_sessions(rows, start_col=start_col, end_col=end_col, label_col=label_col, width=width)

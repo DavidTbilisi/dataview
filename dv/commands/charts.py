@@ -16,7 +16,7 @@ from dv.core.errors import DvError
 from dv.core.flow import linked_flow, parts, staged_flow
 from dv.core.graph import load_graph
 from dv.core.query import get_connection, require_columns, require_numeric, run_query
-from dv.core.sql import ident, order_by_agg
+from dv.core.sql import ident, order_by_agg, order_by_row
 from dv.core.stats import (
     box_stats,
     cross_counts,
@@ -250,7 +250,8 @@ def timeline(
     ds = _ds()
     width = chart_width(width)
     start, end, label = require_columns(ds, start, end, label)
-    result = run_query(ds, f'SELECT "{label}", "{start}", "{end}" FROM data ORDER BY "{start}"')
+    result = run_query(ds, f'SELECT "{label}", "{start}", "{end}" FROM data '
+                           f'{order_by_row(start, desc=False)}')
     render_timeline(result.rows, start_col=start, end_col=end, label_col=label, width=width)
 
 
@@ -274,7 +275,7 @@ def gantt(
     if progress_col:
         cols.append(progress_col)
     col_expr = ", ".join(f'"{c}"' for c in cols)
-    result = run_query(ds, f"SELECT {col_expr} FROM data ORDER BY \"{start}\"")
+    result = run_query(ds, f"SELECT {col_expr} FROM data {order_by_row(start, desc=False)}")
     render_gantt(
         result.rows,
         start_col=start,
