@@ -159,3 +159,16 @@ def test_daily_totals_one_row_per_day(wide):
 
 def test_daily_totals_counts_without_a_value_column(expenses):
     assert sum(v for _, v in daily_totals(expenses, "date")) == 44
+
+
+# --- values that are not numbers ----------------------------------------------
+
+
+def test_nan_and_infinity_are_left_out_of_the_bins(tmp_path):
+    """As the range they made the SQL read `nan`, which DuckDB took for a column."""
+    path = tmp_path / "nan.csv"
+    path.write_text("x,y\n1,1\n2,2\nnan,3\n4,inf\n,5\n")
+    ds = make_datasource(path)
+    bins = numeric_bins(ds, "x", 3)
+    assert (bins[0].lo, bins[-1].hi, sum(b.count for b in bins)) == (1.0, 4.0, 3)
+    assert sorted(scatter_grid(ds, "x", "y").points) == [(1.0, 1.0, 1), (2.0, 2.0, 1)]
