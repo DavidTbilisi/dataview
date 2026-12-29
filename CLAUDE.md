@@ -43,7 +43,7 @@ Do not run `ruff format`: assignments and option blocks are aligned in columns o
 2. Get the input with `ds()`, or `ds(stream=True)` if it reads only the first rows.
 3. Add a row to `CASES` in `tests/test_cli.py`. A test fails until every command has one.
 4. Run `uv run python scripts/gen_screenshots.py`. A test fails until it has a screenshot.
-5. Add it to the command list in `README.md`.
+5. Add it to the command list in `README.md`. A test fails until it is there.
 
 ## Conventions
 

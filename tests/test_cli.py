@@ -183,6 +183,14 @@ def test_every_command_has_a_screenshot():
     assert all((Path("docs") / svg).exists() for _, svg in shown)
 
 
+def test_every_command_is_in_the_readme():
+    """As `name` in a list of commands, or as it is typed: `dv themes`, `dv file tui`."""
+    readme = Path("README.md").read_text()
+    missing = [name for name, _, _ in CASES
+               if f"`{name}`" not in readme and not re.search(rf"^dv .*\b{name}\b", readme, re.M)]
+    assert not missing, missing
+
+
 @pytest.mark.parametrize("cmd,ext", [("export-md", "md"), ("export-html", "html")])
 def test_export_writes_file(tmp_path, cmd, ext):
     out = tmp_path / f"report.{ext}"

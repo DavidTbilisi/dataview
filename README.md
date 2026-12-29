@@ -304,6 +304,8 @@ To draw a real repository, pipe its log in:
 - `cumulative` — running total with inline progress bars
 - `duration` — distribution of durations between two date columns
 - `before-after` — compare stats before vs after a cutoff date
+- `countdown` — days until, or since, each deadline
+- `sessions` — when in the day each session ran, one 24-hour line per day
 
 ```bash
 dv examples/expenses.csv time-summary --date date
@@ -315,6 +317,8 @@ dv examples/expenses.csv cumulative --date date --value amount
 dv examples/tasks.csv duration --start start --end end
 dv examples/expenses.csv before-after --date date --value amount --cutoff 2026-04-01
 dv examples/expenses.csv compare-periods --date date --value amount --period month
+dv examples/tasks.csv countdown --date end --label task
+dv examples/sessions.csv sessions
 ```
 
 ### Money analysis
@@ -332,6 +336,11 @@ All commands degrade gracefully when the `type` column is absent.
 - `burn-rate` — daily pace vs budget, projected spend, and safe daily allowance
 - `subscriptions` — auto-detect recurring payments (appear in 2+ months)
 - `money-report` — full report: summary + category bars + budget + largest + cashflow
+- `drill` — one category: its subcategories and its largest transactions
+- `spend-by-weekday` — average or total spending by day of the week
+- `note-analysis` — count, total and average per merchant or note
+- `forecast` — the months after the file ends, from the average of its last ones
+- `fixed-variable` — which categories cost the same every month and which do not
 
 ```bash
 dv examples/money.csv money-summary
@@ -342,6 +351,11 @@ dv examples/money.csv budget category --budget examples/budget.yml
 dv examples/money.csv burn-rate --month 2026-06 --budget 1500
 dv examples/money.csv subscriptions --min-months 2
 dv examples/money.csv money-report --month 2026-06
+dv examples/money.csv drill food
+dv examples/money.csv spend-by-weekday
+dv examples/money.csv note-analysis
+dv examples/money.csv forecast --history 3 --forward 3
+dv examples/money.csv fixed-variable
 ```
 
 ### Compare and export
