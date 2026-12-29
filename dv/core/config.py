@@ -46,11 +46,28 @@ def _read(path: Path) -> dict:
     return data
 
 
+def _whole(data: dict, key: str, path: Path) -> int | None:
+    """A setting that has to be a whole number, or None if it is not set."""
+    value = data.get(key)
+    if value is None or (isinstance(value, int) and not isinstance(value, bool)):
+        return value
+    raise DvError(f"{key} in {path} must be a whole number, not {value!r}")
+
+
+def _mapping(data: dict, key: str, path: Path) -> dict:
+    """A setting that has settings of its own under it."""
+    value = data.get(key) or {}
+    if not isinstance(value, dict):
+        raise DvError(f"{key} in {path} must be a mapping, not {value!r}",
+                      hint=f"Write its entries indented on the lines under `{key}:`")
+    return value
+
+
 def _parse(path: Path) -> Config:
     data = _read(path)
     cfg = Config(path=path)
     if "default_limit" in data:
-        cfg.default_limit = int(data["default_limit"])
+        cfg.default_limit = _whole(data, "default_limit", path)
     if "unicode" in data:
         cfg.unicode = bool(data["unicode"])
     if "date_format" in data:
@@ -59,14 +76,9 @@ def _parse(path: Path) -> Config:
         cfg.theme = str(data["theme"])
     if data.get("decimal"):
         cfg.decimal = str(data["decimal"])
-    if "charts" in data:
-        charts = data["charts"] or {}
-        width = charts.get("width")
-        cfg.charts = ChartConfig(width=int(width) if width is not None else None)
-    if "aliases" in data:
-        cfg.aliases = data["aliases"] or {}
-    if "budget" in data:
-        cfg.budget = data["budget"] or {}
+    cfg.charts = ChartConfig(width=_whole(_mapping(data, "charts", path), "width", path))
+    cfg.aliases = _mapping(data, "aliases", path)
+    cfg.budget = _mapping(data, "budget", path)
     return cfg
 
 

@@ -706,3 +706,22 @@ def test_compare_periods_refuses_a_period_it_does_not_know():
                                  "--value", "amount", "--period", "quarter"])
     assert isinstance(result.exception, DvError)
     assert "quarter" in result.exception.message
+
+
+# ── Mistakes in .dv.yml ───────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("settings,argv,says", [
+    ("default_limit: many\n",        ["head"],          "default_limit"),
+    ("charts: 5\n",                  ["head"],          "charts"),
+    ("charts:\n  width: wide\n",     ["head"],          "width"),
+    ("aliases:\n  - a\n",            ["alias", "a"],    "aliases"),
+    ("aliases:\n  a:\n    group_by: category\n    limit: few\n", ["alias", "a"], "limit"),
+], ids=["limit", "charts", "width", "aliases", "alias limit"])
+def test_a_mistake_in_the_settings_is_explained(tmp_path, settings, argv, says):
+    """It is the user's file, so what is wrong with it is theirs to be told."""
+    (tmp_path / ".dv.yml").write_text(settings)
+    src = tmp_path / "expenses.csv"
+    src.write_text(Path(EXPENSES).read_text())
+    result = runner.invoke(app, [str(src), *argv])
+    assert isinstance(result.exception, DvError), repr(result.exception)
+    assert says in result.exception.message
