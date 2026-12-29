@@ -595,8 +595,9 @@ def forecast(
     avg_inc = sum(r["income"] for r in historical) / len(historical)
     avg_exp = sum(r["expense"] for r in historical) / len(historical)
 
-    today = date_type.today()
-    year, mon = today.year, today.month
+    # From where the file ends, not from today: a file last added to in June
+    # is projected into July, whenever it is read.
+    year, mon = _parse_month(historical[0]["period"])
     projected = []
     for _ in range(months_fwd):
         mon += 1
