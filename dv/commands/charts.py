@@ -160,11 +160,11 @@ def composition(
 @app.command()
 def box(
     column: str = typer.Argument(..., help="Numeric column"),
-    width: int = typer.Option(60, "--width"),
+    width: int | None = typer.Option(None, "--width"),
 ):
     """Show a box plot (min, q1, median, q3, max) for a numeric column."""
     ds     = _ds()
-    width = chart_width(width)
+    width = chart_width(width) or 60
     [column] = require_numeric(ds, column)
     render_box(box_stats(ds, column), title=column, width=width)
 
@@ -244,11 +244,11 @@ def timeline(
     start: str = typer.Option(..., "--start", help="Start date column"),
     end: str = typer.Option(..., "--end", help="End date column"),
     label: str = typer.Option(..., "--label", help="Label column"),
-    width: int = typer.Option(60, "--width"),
+    width: int | None = typer.Option(None, "--width"),
 ):
     """Show a timeline chart."""
     ds = _ds()
-    width = chart_width(width)
+    width = chart_width(width) or 60
     start, end, label = require_columns(ds, start, end, label)
     result = run_query(ds, f'SELECT {ident(label)}, {ident(start)}, {ident(end)} FROM data '
                            f'{order_by_row(start, desc=False)}')
@@ -262,11 +262,11 @@ def gantt(
     label: str = typer.Option(..., "--label", help="Label column"),
     status: str | None = typer.Option(None, "--status", help="Status column"),
     progress_col: str | None = typer.Option(None, "--progress", help="Progress (0-100) column"),
-    width: int = typer.Option(40, "--width"),
+    width: int | None = typer.Option(None, "--width"),
 ):
     """Show a Gantt chart with status-based bar styling."""
     ds = _ds()
-    width = chart_width(width)
+    width = chart_width(width) or 40
     start, end, label, status, progress_col = require_columns(
         ds, start, end, label, status, progress_col)
     cols = [label, start, end]

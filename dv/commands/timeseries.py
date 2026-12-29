@@ -257,11 +257,11 @@ def sessions(
     start_col: str = typer.Option("start",    "--start",    help="Start datetime column"),
     end_col:   str = typer.Option("end",      "--end",      help="End datetime column"),
     label_col: str = typer.Option("activity", "--label",    help="Activity label column"),
-    width:     int = typer.Option(48,         "--width",    help="Timeline width in chars"),
+    width:     int | None = typer.Option(None, "--width",   help="Timeline width in chars"),
 ):
     """Multi-day intraday session timeline (24h ruler per day)."""
     ds   = _ds()
-    width = chart_width(width)
+    width = chart_width(width) or 48
     start_col, end_col, label_col = require_columns(ds, start_col, end_col, label_col)
     sql  = f"SELECT * FROM data {order_by_row(start_col, desc=False)}"
     rows = run_query(ds, sql).rows

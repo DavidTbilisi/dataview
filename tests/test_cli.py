@@ -764,3 +764,18 @@ def test_a_list_of_numbers_is_not_a_numeric_column(tmp_path):
     assert isinstance(result.exception, DvError), repr(result.exception)
     assert "not numeric" in result.exception.message
     assert run([str(src), "hist", "n"]).output.strip()
+
+
+@pytest.mark.parametrize("path,argv", [
+    (EXPENSES, ["box", "amount"]),
+    (TASKS,    ["timeline", "--start", "start", "--end", "end", "--label", "task"]),
+    (TASKS,    ["gantt", "--start", "start", "--end", "end", "--label", "task"]),
+    (SESSIONS, ["sessions"]),
+], ids=lambda v: v[0] if isinstance(v, list) else "")
+def test_every_chart_follows_the_configured_width(tmp_path, path, argv):
+    """`charts: width:` is the --width nobody typed."""
+    src = tmp_path / Path(path).name
+    src.write_text(Path(path).read_text())
+    usual = run([str(src), *argv]).output
+    (tmp_path / ".dv.yml").write_text("charts:\n  width: 24\n")
+    assert run([str(src), *argv]).output == run([str(src), *argv, "--width", "24"]).output != usual
