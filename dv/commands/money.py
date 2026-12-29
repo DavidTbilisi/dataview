@@ -434,6 +434,8 @@ def money_report(
     budget_file: Annotated[Path | None, typer.Option("--budget")] = None,
 ):
     """Full money report: summary, expenses by category, cashflow."""
+    if month:
+        _parse_month(month)         # or 2026-6 matches no row, and the report is all zeros
     m = Money.load(amount_col, type_col, expense_val, income_val, date_col, needs=category_col)
     category_col = m.name(category_col)
 
@@ -483,7 +485,7 @@ def drill(
     date_col: DateCol = "date",
     type_col: TypeCol = "type",
     expense_val: ExpenseVal = "expense",
-    n: Annotated[int, typer.Option("--n", "--limit", "-l",
+    n: Annotated[int, typer.Option("--n", "--limit", "-l", min=0,
                                    help="Top N largest transactions")] = 5,
 ):
     """Drill into a single category: subcategory breakdown + largest transactions."""
@@ -547,7 +549,8 @@ def note_analysis(
     amount_col: AmountCol = "amount",
     type_col: TypeCol = "type",
     expense_val: ExpenseVal = "expense",
-    n: Annotated[int, typer.Option("--n", "--limit", "-l", help="Top N merchants")] = 20,
+    n: Annotated[int, typer.Option("--n", "--limit", "-l", min=0,
+                                   help="Top N merchants")] = 20,
 ):
     """Group by merchant/note column: count, total, average."""
     m = Money.load(amount_col, type_col, expense_val, needs=note_col)
@@ -572,9 +575,9 @@ def note_analysis(
 
 @app.command()
 def forecast(
-    months_back: Annotated[int, typer.Option("--history",
+    months_back: Annotated[int, typer.Option("--history", min=1,
                                              help="Months of history to average")] = 3,
-    months_fwd: Annotated[int, typer.Option("--forward",
+    months_fwd: Annotated[int, typer.Option("--forward", min=0,
                                             help="Months to project forward")] = 3,
     date_col: DateCol = "date",
     amount_col: AmountCol = "amount",

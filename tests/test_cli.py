@@ -779,3 +779,29 @@ def test_every_chart_follows_the_configured_width(tmp_path, path, argv):
     usual = run([str(src), *argv]).output
     (tmp_path / ".dv.yml").write_text("charts:\n  width: 24\n")
     assert run([str(src), *argv]).output == run([str(src), *argv, "--width", "24"]).output != usual
+
+
+# ── Option values ─────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("path,argv,says", [
+    (MONEY,    ["money-report", "--month", "2026-6"],  "--month"),
+    (EXPENSES, ["bar", "category", "--limit", "-1"],   "limit"),
+    (EXPENSES, ["table", "--limit", "-1"],             "limit"),
+], ids=lambda v: v[0] if isinstance(v, list) else "")
+def test_a_value_that_cannot_be_meant_is_refused(path, argv, says):
+    """Rather than an empty report, or an error from three layers down."""
+    result = runner.invoke(app, [path, *argv])
+    assert isinstance(result.exception, DvError), repr(result.exception)
+    assert says in result.exception.message
+
+
+@pytest.mark.parametrize("path,argv", [
+    (EXPENSES, ["rolling", "--date", "date", "--value", "amount", "--window", "0"]),
+    (EXPENSES, ["head", "-n", "-1"]),
+    (MONEY,    ["drill", "food", "--limit", "-1"]),
+    (MONEY,    ["forecast", "--history", "0"]),
+], ids=lambda v: v[0] if isinstance(v, list) else "")
+def test_a_number_out_of_range_is_a_usage_error(path, argv):
+    result = runner.invoke(app, [path, *argv])
+    assert result.exit_code == 2, repr(result.exception)
+    assert "Invalid value" in result.output

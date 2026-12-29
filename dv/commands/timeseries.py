@@ -175,7 +175,7 @@ def rolling(
     date_col:  str = typer.Option(..., "--date",  help="Date column"),
     value_col: str = typer.Option(..., "--value", help="Numeric value column"),
     by:        str = typer.Option("month", "--by", help="day|week|month|year"),
-    window:    int = typer.Option(3,   "--window", help="Rolling window size"),
+    window:    int = typer.Option(3,   "--window", min=1, help="Rolling window size"),
 ):
     """Show values with rolling average overlay."""
     ds = _ds()
