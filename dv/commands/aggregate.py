@@ -144,7 +144,7 @@ def top(
     ds = _ds()
     limit = limit_or_default(limit, 10)
     column, by = require_columns(ds, column, by)
-    sql = (f'SELECT "{column}", sum("{by}") as total FROM data '
-           f'GROUP BY "{column}" {order_by_agg("total", column)} LIMIT {limit}')
+    sql = (f'SELECT {ident(column)}, sum({ident(by)}) as total FROM data '
+           f'GROUP BY {ident(column)} {order_by_agg("total", column)} LIMIT {limit}')
     result = run_query(ds, sql)
     render_top(result.rows, column_name=column, value_name=by)

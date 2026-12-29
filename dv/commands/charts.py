@@ -64,18 +64,18 @@ def bar(
     width = chart_width(width)
     column, sum_col, avg_col = require_columns(ds, column, sum_col, avg_col)
     if sum_col:
-        sql     = (f'SELECT "{column}", sum("{sum_col}") as val FROM data '
-                   f'GROUP BY "{column}" {order_by_agg("val", column)} LIMIT {limit}')
+        sql     = (f'SELECT {ident(column)}, sum({ident(sum_col)}) as val FROM data '
+                   f'GROUP BY {ident(column)} {order_by_agg("val", column)} LIMIT {limit}')
         agg_col = "val"
         title   = f"{sum_col} by {column}"
     elif avg_col:
-        sql     = (f'SELECT "{column}", avg("{avg_col}") as val FROM data '
-                   f'GROUP BY "{column}" {order_by_agg("val", column)} LIMIT {limit}')
+        sql     = (f'SELECT {ident(column)}, avg({ident(avg_col)}) as val FROM data '
+                   f'GROUP BY {ident(column)} {order_by_agg("val", column)} LIMIT {limit}')
         agg_col = "val"
         title   = f"avg {avg_col} by {column}"
     else:
-        sql     = (f'SELECT "{column}", count(*) as count FROM data '
-                   f'GROUP BY "{column}" {order_by_agg("count", column)} LIMIT {limit}')
+        sql     = (f'SELECT {ident(column)}, count(*) as count FROM data '
+                   f'GROUP BY {ident(column)} {order_by_agg("count", column)} LIMIT {limit}')
         agg_col = "count"
         title   = column
     result = run_query(ds, sql)
@@ -142,12 +142,12 @@ def composition(
     width = chart_width(width)
     column, sum_col = require_columns(ds, column, sum_col)
     if sum_col:
-        sql   = (f'SELECT "{column}", sum("{sum_col}") as val FROM data '
-                 f'GROUP BY "{column}" {order_by_agg("val", column)} LIMIT {limit}')
+        sql   = (f'SELECT {ident(column)}, sum({ident(sum_col)}) as val FROM data '
+                 f'GROUP BY {ident(column)} {order_by_agg("val", column)} LIMIT {limit}')
         title = f"{sum_col} composition by {column}"
     else:
-        sql   = (f'SELECT "{column}", count(*) as val FROM data '
-                 f'GROUP BY "{column}" {order_by_agg("val", column)} LIMIT {limit}')
+        sql   = (f'SELECT {ident(column)}, count(*) as val FROM data '
+                 f'GROUP BY {ident(column)} {order_by_agg("val", column)} LIMIT {limit}')
         title = f"composition by {column}"
     result = run_query(ds, sql)
     render_composition(
@@ -250,7 +250,7 @@ def timeline(
     ds = _ds()
     width = chart_width(width)
     start, end, label = require_columns(ds, start, end, label)
-    result = run_query(ds, f'SELECT "{label}", "{start}", "{end}" FROM data '
+    result = run_query(ds, f'SELECT {ident(label)}, {ident(start)}, {ident(end)} FROM data '
                            f'{order_by_row(start, desc=False)}')
     render_timeline(result.rows, start_col=start, end_col=end, label_col=label, width=width)
 
@@ -274,7 +274,7 @@ def gantt(
         cols.append(status)
     if progress_col:
         cols.append(progress_col)
-    col_expr = ", ".join(f'"{c}"' for c in cols)
+    col_expr = ", ".join(ident(c) for c in cols)
     result = run_query(ds, f"SELECT {col_expr} FROM data {order_by_row(start, desc=False)}")
     render_gantt(
         result.rows,
