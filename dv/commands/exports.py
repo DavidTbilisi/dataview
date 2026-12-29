@@ -117,7 +117,9 @@ def alias(name: str = typer.Argument(..., help="Alias name defined in .dv.yml"))
                       hint="e.g.  money:\n    group_by: category\n    sum: amount")
     sum_col = spec.get("sum")
     avg_col = spec.get("avg")
-    limit = int(spec.get("limit", 20))
+    limit = spec.get("limit", 20)
+    if not isinstance(limit, int):
+        raise DvError(f"Alias {name!r} has limit: {limit!r}, which is not a whole number")
     group_col, sum_col, avg_col = require_columns(ds, group_col, sum_col, avg_col)
 
     agg, value_col, label = agg_expr(sum_col, avg_col)
