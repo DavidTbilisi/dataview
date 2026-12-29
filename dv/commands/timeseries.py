@@ -11,8 +11,9 @@ from dv.app import (
 from dv.app import (
     ds as _ds,
 )
-from dv.core.query import require_columns, run_query
+from dv.core.query import require_columns, require_numeric, run_query
 from dv.core.sql import agg_expr, ident, lit, order_by_row, period_expr
+from dv.core.stats import daily_totals, day_spans
 from dv.render.charts import render_bar
 from dv.render.time_views import (
     render_before_after,
@@ -36,9 +37,7 @@ def time_summary(
     """Show time range, active days, and breakdown by month and weekday."""
     ds     = _ds()
     [date_col] = require_columns(ds, date_col)
-    d      = ident(date_col)
-    result = run_query(ds, f"SELECT {d} FROM data WHERE {d} IS NOT NULL")
-    render_time_summary(result.rows, date_col=date_col)
+    render_time_summary(daily_totals(ds, date_col))
 
 
 @app.command(name="time")
@@ -113,11 +112,7 @@ def streak(
     """Show streak analysis: current streak, best streak, consistency."""
     ds    = _ds()
     [date_col] = require_columns(ds, date_col)
-    cond  = f' WHERE {ident(date_col)} IS NOT NULL'
-    if where:
-        cond += f" AND ({where})"
-    result = run_query(ds, f'SELECT {ident(date_col)} FROM data{cond} ORDER BY {ident(date_col)}')
-    render_streak(result.rows, date_col=date_col)
+    render_streak(daily_totals(ds, date_col, where=where))
 
 
 @app.command()
@@ -127,9 +122,7 @@ def gaps(
     """Show gaps between consecutive events."""
     ds     = _ds()
     [date_col] = require_columns(ds, date_col)
-    result = run_query(ds, f'SELECT {ident(date_col)} FROM data '
-                           f'WHERE {ident(date_col)} IS NOT NULL ORDER BY {ident(date_col)}')
-    render_gaps(result.rows, date_col=date_col)
+    render_gaps(daily_totals(ds, date_col))
 
 
 @app.command(name="compare-periods")
@@ -164,9 +157,7 @@ def weekmap(
     """Show a week × weekday grid heatmap."""
     ds     = _ds()
     date_col, value_col = require_columns(ds, date_col, value_col)
-    cols   = ident(date_col) + (f", {ident(value_col)}" if value_col else "")
-    result = run_query(ds, f"SELECT {cols} FROM data WHERE {ident(date_col)} IS NOT NULL")
-    render_weekmap(result.rows, date_col=date_col, value_col=value_col,
+    render_weekmap(daily_totals(ds, date_col, value_col),
                    title=f"{value_col or 'activity'} weekmap")
 
 
@@ -219,9 +210,7 @@ def duration(
     """Show distribution of durations between two date columns."""
     ds     = _ds()
     start, end = require_columns(ds, start, end)
-    result = run_query(ds, f'SELECT {ident(start)}, {ident(end)} FROM data '
-                           f'WHERE {ident(start)} IS NOT NULL AND {ident(end)} IS NOT NULL')
-    render_duration_summary(result.rows, start_col=start, end_col=end)
+    render_duration_summary(*day_spans(ds, start, end), start_col=start, end_col=end)
 
 
 @app.command(name="before-after")
@@ -232,11 +221,19 @@ def before_after(
 ):
     """Compare stats before and after a cutoff date."""
     ds = _ds()
-    date_col, value_col = require_columns(ds, date_col, value_col)
-    values   = f"SELECT {ident(value_col)} FROM data WHERE {ident(date_col)}"
-    r_before = run_query(ds, f"{values} < {lit(cutoff)}")
-    r_after  = run_query(ds, f"{values} >= {lit(cutoff)}")
-    render_before_after(r_before.rows, r_after.rows, value_col=value_col, cutoff_str=cutoff)
+    [date_col]  = require_columns(ds, date_col)
+    [value_col] = require_numeric(ds, value_col)
+    v = ident(value_col)
+
+    def side(than: str) -> dict:
+        """The column added up on one side of the date; all zeros if no row is there."""
+        return run_query(ds, f"""
+            SELECT count({v}) AS count, coalesce(sum({v}), 0)::DOUBLE AS total,
+                   coalesce(avg({v}), 0)::DOUBLE AS avg, coalesce(max({v}), 0)::DOUBLE AS max
+            FROM data WHERE TRY_CAST({ident(date_col)} AS DATE) {than} {lit(cutoff)}::DATE
+        """).rows[0]
+
+    render_before_after(side("<"), side(">="), value_col=value_col, cutoff_str=cutoff)
 
 
 @app.command()

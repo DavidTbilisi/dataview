@@ -4,7 +4,7 @@ import pytest
 from rich.console import Console
 from rich.text import Text
 
-from dv.core.stats import ScatterGrid, bins_from_values
+from dv.core.stats import Bin, ScatterGrid
 from dv.render import theme
 from dv.render.charts import _bar_text, render_bar, render_scatter, render_sparkline
 from dv.render.histogram import render_histogram
@@ -69,7 +69,7 @@ def test_render_sparkline(charset):
 
 
 def test_render_histogram_bins(charset):
-    output = _capture(render_histogram, bins_from_values(list(range(100)), bins=5))
+    output = _capture(render_histogram, [Bin(i * 20, i * 20 + 20, 20) for i in range(5)])
     assert charset.bar in output
 
 
@@ -78,7 +78,7 @@ def test_histogram_empty():
 
 
 def test_histogram_constant_column():
-    output = _capture(render_histogram, bins_from_values([7.0, 7.0, 7.0]))
+    output = _capture(render_histogram, [Bin(lo=7.0, hi=7.0, count=3)])
     assert "All values are 7" in output
 
 
@@ -113,5 +113,5 @@ def test_ascii_output_has_no_unicode_glyphs():
     set_charset(False)
     output = _capture(render_bar, [("a", 5), ("b", 10)], title="t")
     output += _capture(render_sparkline, [1.0, 5.0, 3.0], title="t")
-    output += _capture(render_histogram, bins_from_values(list(range(50)), bins=4))
+    output += _capture(render_histogram, [Bin(i * 12.5, i * 12.5 + 12.5, 12) for i in range(4)])
     assert output.isascii(), [c for c in output if not c.isascii()]
