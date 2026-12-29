@@ -688,3 +688,21 @@ def test_a_group_with_only_blank_amounts_sums_to_nothing(tmp_path, text, argv):
     src = tmp_path / "blank.csv"
     src.write_text(text)
     assert run([str(src), *argv]).output.strip()
+
+
+# ── Periods ───────────────────────────────────────────────────────────────────
+
+def test_the_week_holding_new_year_is_one_week(tmp_path):
+    """Monday 29 December 2025 to Sunday 4 January 2026."""
+    src = tmp_path / "wk.csv"
+    src.write_text("date,amount\n2025-12-29,10\n2025-12-31,10\n2026-01-01,10\n2026-01-04,10\n"
+                   "2026-01-05,10\n")
+    text = run([str(src), "time", "--date", "date", "--by", "week", "--sum", "amount"]).output
+    assert re.findall(r"\d{4}-W\d\d", text) == ["2026-W01", "2026-W02"]
+
+
+def test_compare_periods_refuses_a_period_it_does_not_know():
+    result = runner.invoke(app, [EXPENSES, "compare-periods", "--date", "date",
+                                 "--value", "amount", "--period", "quarter"])
+    assert isinstance(result.exception, DvError)
+    assert "quarter" in result.exception.message

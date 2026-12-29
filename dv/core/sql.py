@@ -44,7 +44,9 @@ def period_expr(date_col: str, by: str) -> str:
     if by == "year":
         return f"strftime({col}::DATE, '%Y')"
     if by == "week":
-        return f"strftime({col}::DATE, '%Y-W%W')"
+        # The ISO week and the year it belongs to: %Y-W%W cuts the week that
+        # holds New Year in two, a 2025-W52 and a 2026-W00.
+        return f"strftime({col}::DATE, '%G-W%V')"
     if by == "day":
         return f"{col}::DATE"
     if by == "hour":
