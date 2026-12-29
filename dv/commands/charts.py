@@ -38,6 +38,7 @@ from dv.render.graph3d import render_graph3d
 from dv.render.heatmap import render_heatmap
 from dv.render.histogram import render_histogram
 from dv.render.journey import render_journey
+from dv.render.json_out import json_mode
 from dv.render.kanban import render_kanban
 from dv.render.quadrant import render_quadrant
 from dv.render.radar import render_radar
@@ -179,36 +180,22 @@ def outliers(
     limit = limit_or_default(limit, 50)
     [column] = require_numeric(ds, column)
     c = ident(column)
-    sql = f"""
-        WITH stats AS (
-            SELECT
-                quantile_cont({c}, 0.25) AS q1,
-                quantile_cont({c}, 0.75) AS q3
-            FROM data
-        ),
-        bounds AS (
-            SELECT q1, q3, q3 - q1 AS iqr,
-                   q1 - 1.5 * (q3 - q1) AS lower,
-                   q3 + 1.5 * (q3 - q1) AS upper
-            FROM stats
-        )
-        SELECT d.*, b.lower, b.upper
-        FROM data d, bounds b
-        WHERE d.{c} < b.lower OR d.{c} > b.upper
-        -- Order by distance from the fence so a LIMIT keeps the most extreme
-        -- outliers from BOTH tails, not just the largest values.
-        ORDER BY greatest(b.lower - d.{c}, d.{c} - b.upper) DESC, d.rowid
-        LIMIT {limit}
-    """
-    result = run_query(ds, sql)
-    if not result.rows:
+    # The fences first, as numbers: carried along as columns named lower and
+    # upper they hid any column of the file's with either name.
+    lower, upper = get_connection(ds).execute(
+        f"SELECT q1 - 1.5 * (q3 - q1), q3 + 1.5 * (q3 - q1) FROM ("
+        f"SELECT quantile_cont({c}, 0.25) AS q1, quantile_cont({c}, 0.75) AS q3 FROM data)"
+    ).fetchone()
+    # Furthest from its fence first, so a LIMIT keeps the most extreme outliers
+    # from BOTH tails, not just the largest values.
+    result = run_query(ds, f"""
+        SELECT * FROM data WHERE {c} < ? OR {c} > ?
+        ORDER BY greatest(? - {c}, {c} - ?) DESC, rowid LIMIT {limit}
+    """, [lower, upper, lower, upper])
+    if not result.rows and not json_mode():
         console.print(f"\n  [dim]No outliers found in [bold]{column}[/bold] (IQR rule)[/dim]\n")
         return
-    # Strip internal bound columns from display
-    display_cols = [c for c in result.columns if c not in ("lower", "upper")]
-    from dv.core.datasource import ResultView
-    display = ResultView(columns=display_cols, rows=result.rows, metadata=result.metadata)
-    render_table(display, title=f"OUTLIERS: {column}")
+    render_table(result, title=f"OUTLIERS: {column}")
     console.print("  [dim]Rule: outside Q1 - 1.5*IQR or Q3 + 1.5*IQR[/dim]\n")
 
 

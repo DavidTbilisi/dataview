@@ -200,3 +200,14 @@ def test_columns_sharing_a_name_keep_their_own_values(more):
     """A join gives two `id` columns, and a row keyed by name has room for one."""
     doc = run_json([EXPENSES, "query", "select 1 as a, 2 as a, 3 as a_1 limit 1", *more])
     assert doc == [{"a": 1, "a_1": 2, "a_1_1": 3}]
+
+
+def test_outliers_keep_a_column_called_lower(tmp_path):
+    """The fences used to ride along as columns named lower and upper, and hid the file's own."""
+    src = tmp_path / "o.csv"
+    src.write_text("lower,v\na,1\nb,2\nc,3\nd,2\ne,3\nf,2\ng,500\n")
+    assert run_json([str(src), "outliers", "v"]) == [{"lower": "g", "v": 500}]
+
+
+def test_no_outliers_is_an_empty_list():
+    assert run_json(["--where", "false", EXPENSES, "outliers", "amount"]) == []
