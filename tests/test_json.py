@@ -214,3 +214,29 @@ def test_outliers_keep_a_column_called_lower(tmp_path):
 
 def test_no_outliers_is_an_empty_list():
     assert run_json(["--where", "false", EXPENSES, "outliers", "amount"]) == []
+
+
+# ── Views by the day ──────────────────────────────────────────────────────────
+
+_DAYS = ("day,v,from,to\n2026-01-01,1,2026-01-01,2026-01-03\n2026-01-01,2,2026-01-01,2026-01-01\n"
+         "n/a,5,n/a,2026-01-09\n2026-01-05 10:30:00,,2026-01-02,2026-01-06\n")
+
+
+def test_views_by_the_day_add_up_in_sql(tmp_path):
+    """One row a day reaches Python, a stray value in the date column is passed over."""
+    src = tmp_path / "days.csv"
+    src.write_text(_DAYS)
+    assert run_json([str(src), "time-summary", "--date", "day"]) == [
+        {"date": "2026-01-01", "value": 2.0}, {"date": "2026-01-05", "value": 1.0}]
+    assert run_json([str(src), "weekmap", "--date", "day", "--value", "v"]) == [
+        {"date": "2026-01-01", "value": 3.0}, {"date": "2026-01-05", "value": 0.0}]
+    assert run_json([str(src), "gaps", "--date", "day"]) == [
+        {"from": "2026-01-01", "to": "2026-01-05", "days": 4}]
+    assert run_json([str(src), "streak", "--date", "day", "--where", "v = 2"])["active_days"] == 1
+    spans = run_json([str(src), "duration", "--start", "from", "--end", "to"])
+    assert [b["count"] for b in spans] == [1, 0, 0, 0, 1, 0, 0, 1]
+    assert (spans[0]["lo"], spans[-1]["hi"]) == (0.0, 4.0)
+    doc = run_json([str(src), "before-after", "--date", "day", "--value", "v",
+                    "--cutoff", "2026-01-02"])
+    assert doc["before"] == {"count": 2, "total": 3.0, "avg": 1.5, "max": 2.0}
+    assert doc["after"] == {"count": 0, "total": 0.0, "avg": 0.0, "max": 0.0}

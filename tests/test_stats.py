@@ -14,7 +14,6 @@ from dv.core.detect import make_datasource
 from dv.core.query import run_query
 from dv.core.stats import (
     EXACT_POINTS,
-    bins_from_values,
     box_stats,
     cross_counts,
     daily_totals,
@@ -50,8 +49,11 @@ def test_numeric_bins_match_python(expenses):
         float(r["amount"])
         for r in run_query(expenses, "SELECT amount FROM data WHERE amount IS NOT NULL").rows
     ]
-    assert [b.count for b in numeric_bins(expenses, "amount", 7)] == \
-           [b.count for b in bins_from_values(values, 7)]
+    low, step = min(values), (max(values) - min(values)) / 7
+    counts = [0] * 7
+    for v in values:
+        counts[min(int((v - low) / step), 6)] += 1
+    assert [b.count for b in numeric_bins(expenses, "amount", 7)] == counts
 
 
 def test_numeric_bins_cover_every_row(expenses):

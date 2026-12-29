@@ -25,25 +25,27 @@ def _to_date(d) -> date | None:
         return None
 
 
-def render_time_summary(
-    rows: list[dict],
-    date_col: str,
-) -> None:
+def _by_date(days: list[tuple[str, float]]) -> dict[date, float]:
+    """`core.stats.daily_totals`, keyed by the day as a date. It comes oldest first."""
+    return {date.fromisoformat(day): value for day, value in days}
+
+
+def render_time_summary(days: list[tuple[str, float]]) -> None:
+    """Range and busiest months and weekdays, from the rows of each day."""
     if json_mode():
-        emit("rows", rows)
+        emit("days", [{"date": d, "value": v} for d, v in days])
         return
 
     from dv.render.charts import render_bar
 
-    dates = [d for r in rows if (d := _to_date(r.get(date_col))) is not None]
-    if not dates:
+    counts = _by_date(days)
+    if not counts:
         console.print("[dim]No date data[/dim]")
         return
 
-    unique_dates = sorted(set(dates))
-    min_d, max_d  = unique_dates[0], unique_dates[-1]
+    min_d, max_d  = min(counts), max(counts)
     total_days    = (max_d - min_d).days + 1
-    active_days   = len(unique_dates)
+    active_days   = len(counts)
 
     section("TIME SUMMARY")
 
@@ -59,16 +61,17 @@ def render_time_summary(
     console.print()
 
     # By month
-    month_counts = Counter((d.year, d.month) for d in dates)
+    month_counts: Counter = Counter()
+    wd_counts = [0] * 7
+    for d, n in counts.items():
+        month_counts[(d.year, d.month)] += int(n)
+        wd_counts[d.weekday()] += int(n)
     multi_year = min_d.year != max_d.year
     subsection("by month")
     render_bar([(_MONTH_ABBR[m - 1] + (f" {y}" if multi_year else ""), n)
                 for (y, m), n in sorted(month_counts.items())], width=40)
 
     # By weekday
-    wd_counts = [0] * 7
-    for d in dates:
-        wd_counts[d.weekday()] += 1
     wd_items = [(_WEEKDAY_NAMES[i], wd_counts[i]) for i in range(7)]
     if any(c > 0 for _, c in wd_items):
         subsection("by weekday")
@@ -76,16 +79,14 @@ def render_time_summary(
 
 
 def render_streak(
-    rows: list[dict],
-    date_col: str,
+    days: list[tuple[str, float]],
     title: str = "STREAK",
 ) -> None:
-    dates = [d for r in rows if (d := _to_date(r.get(date_col))) is not None]
-    if not dates:
+    unique = list(_by_date(days))
+    if not unique:
         console.print("[dim]No data[/dim]")
         return
 
-    unique = sorted(set(dates))
     min_d, max_d = unique[0], unique[-1]
     total_days   = (max_d - min_d).days + 1
     date_set     = set(unique)
@@ -154,25 +155,25 @@ def render_streak(
 
 
 def render_gaps(
-    rows: list[dict],
-    date_col: str,
+    days: list[tuple[str, float]],
     title: str = "GAPS",
 ) -> None:
-    if json_mode():
-        emit("rows", rows)
-        return
-
-    dates = [d for r in rows if (d := _to_date(r.get(date_col))) is not None]
-    if len(dates) < 2:
-        console.print("[dim]Not enough data[/dim]")
-        return
-
-    unique = sorted(set(dates))
+    unique = list(_by_date(days))
     gaps: list[tuple[date, date, int]] = []
     for i in range(1, len(unique)):
         g = (unique[i] - unique[i - 1]).days
         if g > 1:
             gaps.append((unique[i - 1], unique[i], g))
+    gaps.sort(key=lambda x: x[2], reverse=True)
+
+    if json_mode():
+        emit("gaps", [{"from": a.isoformat(), "to": b.isoformat(), "days": g}
+                      for a, b, g in gaps])
+        return
+
+    if len(unique) < 2:
+        console.print("[dim]Not enough data[/dim]")
+        return
 
     section(title)
 
@@ -180,7 +181,6 @@ def render_gaps(
         console.print("  [dim]No gaps (data is consecutive)[/dim]\n")
         return
 
-    gaps.sort(key=lambda x: x[2], reverse=True)
     all_gap_days = [g for _, _, g in gaps]
     avg = sum(all_gap_days) / len(all_gap_days)
 
@@ -200,24 +200,15 @@ def render_gaps(
 
 
 def render_weekmap(
-    rows: list[dict],
-    date_col: str,
-    value_col: str | None = None,
+    days: list[tuple[str, float]],
     title: str = "WEEKMAP",
 ) -> None:
     """Week × weekday grid. Rows = calendar weeks, cols = Mon–Sun."""
     if json_mode():
-        emit("rows", rows)
+        emit("days", [{"date": d, "value": v} for d, v in days])
         return
 
-    date_vals: dict[date, float] = {}
-    for r in rows:
-        d = _to_date(r.get(date_col))
-        if d is None:
-            continue
-        v = float(r[value_col]) if value_col and r.get(value_col) is not None else 1.0
-        date_vals[d] = date_vals.get(d, 0) + v
-
+    date_vals = _by_date(days)
     if not date_vals:
         console.print("[dim]No data[/dim]")
         return
@@ -354,67 +345,42 @@ def render_cumulative(
 
 
 def render_duration_summary(
-    rows: list[dict],
+    stats: tuple,
+    bins: list,
     start_col: str,
     end_col: str,
     title: str = "DURATIONS",
 ) -> None:
-    """Show duration distribution between two date columns."""
-    from dv.core.stats import bins_from_values
+    """Show duration distribution between two date columns. See `core.stats.day_spans`."""
     from dv.render.histogram import render_histogram
 
-    durations: list[float] = []
-    for r in rows:
-        s = _to_date(r.get(start_col))
-        e = _to_date(r.get(end_col))
-        if s is not None and e is not None:
-            durations.append(float((e - s).days))
-
-    if not durations:
+    n, shortest, longest, mean, median = stats
+    if not n and not json_mode():
         console.print("[dim]No valid start/end pairs[/dim]")
         return
 
-    sv = sorted(durations)
-    n  = len(sv)
+    if not json_mode():
+        section(title)
+        kv_pairs([
+            ("count",  f"{n}"),
+            ("min",    f"{shortest} days"),
+            ("max",    f"{longest} days"),
+            ("mean",   f"{mean:.1f} days"),
+            ("median", f"{median:g} days"),
+        ])
+        console.print()
 
-    section(title)
-
-    pairs = [
-        ("count",  f"{n}"),
-        ("min",    f"{sv[0]:.0f} days"),
-        ("max",    f"{sv[-1]:.0f} days"),
-        ("mean",   f"{sum(durations)/n:.1f} days"),
-        ("median", f"{sv[n // 2]:.0f} days"),
-    ]
-    kv_pairs(pairs)
-    console.print()
-
-    render_histogram(bins_from_values(durations, bins=8),
-                     title=f"{start_col} {charset().arrow} {end_col} (days)")
+    render_histogram(bins, title=f"{start_col} {charset().arrow} {end_col} (days)")
 
 
 def render_before_after(
-    before_rows: list[dict],
-    after_rows:  list[dict],
+    b: dict,
+    a: dict,
     value_col: str,
     cutoff_str: str,
     title: str = "BEFORE / AFTER",
 ) -> None:
-    """Compare aggregate stats before and after a cutoff date."""
-    def _stats(rows: list[dict]) -> dict:
-        vals = [float(r[value_col]) for r in rows if r.get(value_col) is not None]
-        if not vals:
-            return {"count": 0, "total": 0.0, "avg": 0.0, "max": 0.0}
-        return {
-            "count": len(vals),
-            "total": sum(vals),
-            "avg":   sum(vals) / len(vals),
-            "max":   max(vals),
-        }
-
-    b = _stats(before_rows)
-    a = _stats(after_rows)
-
+    """Compare count, total, avg and max of a column before (`b`) and after (`a`) a date."""
     if json_mode():
         emit("before_after", {
             "cutoff": cutoff_str, "column": value_col,

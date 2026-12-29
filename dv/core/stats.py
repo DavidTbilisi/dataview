@@ -116,14 +116,16 @@ class Bin:
     count: int
 
 
-def numeric_bins(ds: DataSource, column: str, bins: int = 10) -> list[Bin]:
+def numeric_bins(ds: DataSource, column: str, bins: int = 10,
+                 table: str | None = None) -> list[Bin]:
     """Equal-width histogram buckets for a numeric column.
 
     Returns [] when the column is empty, and a single bin with lo == hi when
     every value is identical - both cases the renderer reports rather than draws.
+    `table` is for a column of a view made on the connection, not of the file.
     """
     conn = get_connection(ds)
-    tbl, col = ident(ds.table_name), ident(column)
+    tbl, col = ident(table or ds.table_name), ident(column)
     # NaN and infinity have no bucket, and as the largest values there are
     # they would be the range: the SQL below is written with these numbers in it.
     real = f"WHERE isfinite({col}::DOUBLE)"
@@ -151,29 +153,6 @@ def numeric_bins(ds: DataSource, column: str, bins: int = 10) -> list[Bin]:
     return [
         Bin(lo=mn + i * step, hi=mn + (i + 1) * step, count=counts.get(i, 0))
         for i in range(bins)
-    ]
-
-
-def bins_from_values(values: list[float], bins: int = 10) -> list[Bin]:
-    """Same buckets as `numeric_bins`, for callers that already hold the values.
-
-    Only for series that are small by construction - one point per row of a
-    already-aggregated result. Anything reading a whole column belongs in SQL.
-    """
-    if not values:
-        return []
-    mn, mx = float(min(values)), float(max(values))
-    if mn == mx:
-        return [Bin(lo=mn, hi=mn, count=len(values))]
-
-    bins = max(1, bins)
-    step = (mx - mn) / bins
-    counts = [0] * bins
-    for v in values:
-        counts[min(int((v - mn) / step), bins - 1)] += 1
-    return [
-        Bin(lo=mn + i * step, hi=mn + (i + 1) * step, count=c)
-        for i, c in enumerate(counts)
     ]
 
 
@@ -325,15 +304,38 @@ def daily_totals(
     ds: DataSource,
     date_col: str,
     value_col: str | None = None,
+    where: str | None = None,
 ) -> list[tuple[str, float]]:
-    """One (date, value) pair per day, summed in SQL, for the calendar heatmap."""
+    """One (date, value) pair per day, oldest first: the rows of that day, or their sum.
+
+    Every view drawn by the day starts here, so that the file is added up in
+    SQL and a day is all that reaches Python. A value that is not a date is
+    left out, as a blank is.
+    """
     conn = get_connection(ds)
-    tbl, d = ident(ds.table_name), ident(date_col)
+    tbl, d = ident(ds.table_name), f"TRY_CAST({ident(date_col)} AS DATE)"
     value = f"sum({ident(value_col)})" if value_col else "count(*)"
+    cond  = f" AND ({where})" if where else ""
     return [
         (str(day), float(total or 0))
         for day, total in conn.execute(
-            f"SELECT {d}::DATE AS _day, {value} FROM {tbl} "
-            f"WHERE {d} IS NOT NULL GROUP BY _day ORDER BY _day"
+            f"SELECT {d} AS _day, {value} FROM {tbl} "
+            f"WHERE {d} IS NOT NULL{cond} GROUP BY _day ORDER BY _day"
         ).fetchall()
     ]
+
+
+def day_spans(ds: DataSource, start_col: str, end_col: str, bins: int = 8,
+              ) -> tuple[tuple, list[Bin]]:
+    """Days from one date column to another: (count, min, max, mean, median), and their buckets.
+
+    Rows without both dates are left out. The count is 0, and the rest None, if that is all of them.
+    """
+    conn = get_connection(ds)
+    start, end = (f"TRY_CAST({ident(c)} AS DATE)" for c in (start_col, end_col))
+    conn.execute(
+        f"CREATE OR REPLACE TEMP VIEW _dv_spans AS SELECT date_diff('day', {start}, {end}) AS days "
+        f"FROM {ident(ds.table_name)} WHERE {start} IS NOT NULL AND {end} IS NOT NULL")
+    stats = conn.execute(
+        "SELECT count(*), min(days), max(days), avg(days), median(days) FROM _dv_spans").fetchone()
+    return stats, numeric_bins(ds, "days", bins, table="_dv_spans")
