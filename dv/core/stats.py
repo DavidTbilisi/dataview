@@ -124,9 +124,12 @@ def numeric_bins(ds: DataSource, column: str, bins: int = 10) -> list[Bin]:
     """
     conn = get_connection(ds)
     tbl, col = ident(ds.table_name), ident(column)
+    # NaN and infinity have no bucket, and as the largest values there are
+    # they would be the range: the SQL below is written with these numbers in it.
+    real = f"WHERE isfinite({col}::DOUBLE)"
 
     row = conn.execute(
-        f"SELECT min({col}), max({col}), count({col}) FROM {tbl}"
+        f"SELECT min({col}), max({col}), count({col}) FROM {tbl} {real}"
     ).fetchone()
     mn, mx, count = row
     if not count or mn is None:
@@ -142,7 +145,7 @@ def numeric_bins(ds: DataSource, column: str, bins: int = 10) -> list[Bin]:
     counts = dict(
         conn.execute(
             f"SELECT least(floor(({col} - {mn}) / {step}), {bins - 1})::INTEGER AS idx, "
-            f"count(*) FROM {tbl} WHERE {col} IS NOT NULL GROUP BY idx"
+            f"count(*) FROM {tbl} {real} GROUP BY idx"
         ).fetchall()
     )
     return [
@@ -222,7 +225,8 @@ def scatter_grid(ds: DataSource, x_col: str, y_col: str) -> ScatterGrid | None:
     """Aggregate two numeric columns onto a fixed grid of at most 400x100 cells."""
     conn = get_connection(ds)
     tbl, x, y = ident(ds.table_name), ident(x_col), ident(y_col)
-    where = f"WHERE {x} IS NOT NULL AND {y} IS NOT NULL"
+    # Not NULL, and not NaN or infinity either, which have no place on an axis.
+    where = f"WHERE isfinite({x}::DOUBLE) AND isfinite({y}::DOUBLE)"
 
     bounds = conn.execute(
         f"SELECT min({x}), max({x}), min({y}), max({y}), count(*) FROM {tbl} {where}"
